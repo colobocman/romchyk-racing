@@ -9,3 +9,4 @@ require('./race.test.js');
 require('./events.test.js');
 require('./screens.test.js');
 require('./pwa.test.js');
+require('./voice.test.js');

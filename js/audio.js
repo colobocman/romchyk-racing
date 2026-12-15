@@ -25,6 +25,7 @@
 
   audio.setMuted = function (on) {
     muted = !!on;
+    if (muted) stopVoice();
     if (engineGain && ctx) {
       engineGain.gain.setTargetAtTime(muted ? 0 : 0.05, ctx.currentTime, 0.05);
     }
@@ -143,14 +144,89 @@
 
   // Згорнули гру чи заблокували телефон — двигун не має гудіти далі.
   audio.setHidden = function (hidden) {
+    if (hidden) stopVoice();
     if (!ctx) return;
     if (hidden) ctx.suspend(); else ctx.resume();
   };
 
-  // Синтезатор пристрою прибрано назавжди: звучав жахливо. Тут гратимуть записані
-  // фрази; поки їх немає, гра мовчить, а завдання показує картинкою.
+  // --- Голос: записані фрагменти з js/voice-data.js (робить tools/voice/build.py) ---
+  // Речення з буквою чи числом складаємо з частин; решта фраз записана цілою.
+  // Буква й цифра в завданні звучать двічі, щоб дитина встигла розчути.
+  audio.voiceParts = function (text) {
+    let m = /^(Проїдь через|Знайди|Це) (букв[ау]) (.)([!.])/.exec(text);
+    if (m) {
+      const start = m[3] === 'Ь' ? m[1] : m[1] + ' ' + m[2];
+      return [start, m[3], m[4] === '!' ? m[3] : 'Наступного разу вийде!'];
+    }
+    m = /^((?:Проїдь через|Це) (?:цифр[ау]|число)) (\d+)([!.])/.exec(text);
+    if (m) return [m[1], m[2] + '!', m[3] === '!' ? m[2] + '!' : 'Наступного разу вийде!'];
+    m = /^(Скільки буде) (\d+ (?:плюс|мінус)) (\d+\?)$/.exec(text);
+    if (m) return [m[1], m[2], m[3]];
+    return [text];
+  };
+
+  const clips = {};          // 'фрагмент#тон' -> обіцянка AudioBuffer
+  let voiceRun = 0;          // змінюється, коли все сказане раніше вже неактуальне
+  let voiceEnd = 0;          // коли договорить остання фраза
+  let voiceNodes = [];
+  let voiceChain = Promise.resolve();
+  let lastTone = -1;
+
+  function loadClip(key, tone) {
+    const variants = root.voiceData[key];
+    if (!variants) return Promise.resolve(null);
+    const n = tone % variants.length;
+    const id = key + '#' + n;
+    if (!clips[id]) {
+      clips[id] = new Promise(function (resolve) {
+        const bin = atob(variants[n]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        // Форма з колбеками: у старих Safari decodeAudioData не повертає обіцянки.
+        ctx.decodeAudioData(bytes.buffer, resolve, function () { resolve(null); });
+      });
+    }
+    return clips[id];
+  }
+
+  function stopVoice() {
+    voiceRun++;
+    voiceEnd = 0;
+    voiceNodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    voiceNodes = [];
+  }
+
   // queue: договорити попередню фразу, а не перебивати її.
-  audio.speak = function (text, queue) {};
+  audio.speak = function (text, queue) {
+    if (muted || !ctx || !root.voiceData) return;
+    if (!queue) stopVoice();
+    const run = voiceRun;
+    const parts = audio.voiceParts(text);
+    // Щоразу інший тон: веселий, захоплений чи ніжний, але в межах речення він один.
+    let tone = Math.floor(Math.random() * 3);
+    if (tone === lastTone) tone = (tone + 1) % 3;
+    lastTone = tone;
+    const loading = Promise.all(parts.map(function (key, i) {
+      const again = i > 0 && key === parts[i - 1];
+      return loadClip(key, again ? tone + 1 : tone); // повтор букви — іншим тоном
+    }));
+    voiceChain = voiceChain.then(function () { return loading; }).then(function (buffers) {
+      if (run !== voiceRun || muted) return;
+      let t = Math.max(ctx.currentTime + 0.02, voiceEnd);
+      buffers.forEach(function (buf, i) {
+        if (!buf) return;
+        if (i > 0 && parts[i] === parts[i - 1]) t += 0.25;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.onended = function () { voiceNodes = voiceNodes.filter(function (n) { return n !== src; }); };
+        src.start(t);
+        voiceNodes.push(src);
+        t += buf.duration;
+      });
+      voiceEnd = t + 0.1;
+    }).catch(function () {});
+  };
 
   root.audio = audio;
   if (typeof module !== 'undefined' && module.exports) module.exports = audio;
