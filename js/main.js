@@ -21,6 +21,10 @@
   const keys = { left: false, right: false };
   let lastTime = 0;
   let finishTimer = null;
+  let countdown = 0;       // секунд до старту
+  let countShown = '';
+  let menuOpen = false;    // у меню безпечно перезавантажитись на нову версію
+  let updateReady = false;
 
   function storageGet(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -61,7 +65,10 @@
     markWrong: function (index) { screens.markWrong(index); },
     markCorrect: function (index) { screens.markCorrect(index); },
     hideTask: function () { screens.hideTask(); },
-    showPrompt: function (text) { screens.showPrompt(text); },
+    showPrompt: function (text, target) { screens.showPrompt(text, target); },
+    showToast: function (text, good) { screens.showToast(text, good); },
+    hideToast: function () { screens.hideToast(); },
+    fadePrompt: function () { screens.fadePrompt(); },
     hidePrompt: function () { screens.hidePrompt(); },
     updateHUD: function (data) {
       screens.updateHUD(data);
@@ -87,6 +94,25 @@
     return opponents;
   }
 
+  const COUNT_STEP = 0.75;
+
+  function tickCountdown(dt) {
+    countdown -= dt;
+    const n = Math.ceil(countdown / COUNT_STEP);
+    const text = countdown <= 0 ? null : (n > 1 ? String(n - 1) : 'Руш!');
+    if (text === countShown) return;
+    countShown = text;
+    screens.showCount(text, text ? 'Тримай палець там, куди їхати' : '');
+    if (text === 'Руш!') { audio.sfx('whistle'); audio.speak('Руш!'); }
+    else if (text) { audio.sfx('click'); audio.speak(['', 'Один', 'Два', 'Три'][Number(text)]); }
+  }
+
+  function showMenu() {
+    if (updateReady) { location.reload(); return; }
+    menuOpen = true;
+    screens.show('menu');
+  }
+
   function startRace() {
     screens.hide();
     r = race.create({
@@ -107,13 +133,18 @@
     screens.showHUD();
     screens.updateHUD({ stars: progress.stars });
     audio.startEngine();
+    countdown = isTestMode() ? 0 : COUNT_STEP * 4;
+    countShown = '';
   }
 
   function stopRace() {
     audio.stopEngine();
     screens.hideTask();
     screens.hidePrompt();
+    screens.hideToast();
+    screens.showCount(null);
     screens.hideHUD();
+    countdown = 0;
     r = null;
     if (finishTimer !== null) {
       clearTimeout(finishTimer);
@@ -131,12 +162,12 @@
       finishTimer = null;
       const sticker = learning.awardSticker(progress);
       saveProgress();
+      screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
       screens.hideHUD();
       screens.show('finish', {
         stars: progress.stars,
-        sticker: sticker,
-        charName: chosen.charDef.name
+        sticker: sticker
       });
     }, 2000);
   }
@@ -145,7 +176,13 @@
     screens.init({
       onPlay: function () {
         audio.init();
+        menuOpen = false;
         screens.show('player');
+      },
+      onAlbum: function () {
+        audio.init();
+        menuOpen = false;
+        screens.show('album', { stickers: progress.stickers });
       },
       onPlayerPicked: function (charDef) {
         chosen.charDef = charDef;
@@ -168,7 +205,7 @@
       },
       onHome: function () {
         stopRace();
-        screens.show('menu');
+        showMenu();
       },
       onMuteToggle: function () {
         const muted = !audio.isMuted();
@@ -215,9 +252,17 @@
   function registerServiceWorker() {
     if (!location.protocol.startsWith('http')) return;
     if (!('serviceWorker' in navigator)) return;
+    // Нова версія гри вже завантажилась у кеш: у меню оновлюємось одразу, а посеред
+    // гонки чекаємо, поки дитина повернеться в меню. Раніше показувалась стара версія.
+    const hadOldVersion = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadOldVersion || updateReady) return;
+      updateReady = true;
+      if (menuOpen) location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {
-        /* sw.js з'явиться в наступній задачі — помилка реєстрації не критична */
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {
+        /* без офлайн-режиму гра теж працює */
       });
     });
   }
@@ -226,8 +271,12 @@
     const dt = utils.clamp((ts - lastTime) / 1000, 0, 0.05);
     lastTime = ts;
     if (r) {
-      r.update(dt); // r.update вже модулює звук двигуна — тут не дублюємо
-      r.draw();
+      if (countdown > 0) tickCountdown(dt);
+      else {
+        r.update(dt); // r.update вже модулює звук двигуна — тут не дублюємо
+        if (r) screens.updateHUD({ distance: r.carZ() / r.length });
+      }
+      if (r) r.draw();
     } else {
       drawBackdrop();
     }
@@ -242,8 +291,9 @@
     audio.setMuted(storageGet(MUTED_KEY) === '1');
     initScreens();
     initInput();
-    screens.show('menu');
+    showMenu();
     registerServiceWorker();
+    document.addEventListener('visibilitychange', function () { audio.setHidden(document.hidden); });
     requestAnimationFrame(frame);
   }
 

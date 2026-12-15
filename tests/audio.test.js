@@ -66,4 +66,18 @@ check('speak() safe no-op in Node',
 check('engine start/update/stop safe no-op in Node',
   noThrow(function () { audio.startEngine(); audio.engine(0.5); audio.stopEngine(); }));
 
+check('голос: природніший виграє у стандартного',
+  audio.pickUkrainianVoice([{ lang: 'uk-UA', name: 'Lesya' }, { lang: 'uk-UA', name: 'Microsoft Polina Online (Natural)' }]).name.indexOf('Polina') > 0);
+check('голос: покращений виграє у стандартного',
+  audio.pickUkrainianVoice([{ lang: 'uk-UA', name: 'Lesya' }, { lang: 'uk-UA', name: 'Lesya (Enhanced)' }]).name === 'Lesya (Enhanced)');
+check('літера звучить назвою', audio.spokenText('Проїдь через букву М!') === 'Проїдь через букву ем!');
+check('ь — це м\'який знак', audio.spokenText('Знайди букву Ь!') === 'Знайди м\'який знак!');
+check('решта фраз без змін', audio.spokenText('Скільки вагонів у потяга?') === 'Скільки вагонів у потяга?');
+require('../js/learning.js').LETTER_POOLS.forEach(function (pool) {
+  pool.forEach(function (ch) {
+    const said = audio.spokenText('Це буква ' + ch + '. Наступного разу вийде!');
+    check('є назва для літери ' + ch, said.indexOf('undefined') < 0 && said.indexOf(ch + '.') < 0);
+  });
+});
+
 done();

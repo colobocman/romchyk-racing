@@ -41,15 +41,16 @@ check('rubberBand: +400 -> 1.05*base', Math.abs(race.rubberBand(400, 0, 100) - 1
 
 const r1 = makeRace(false);
 check('початковий стан', r1.state === 'running' && r1.playerZ === 0 && r1.playerX === 0 && r1.speed === 0);
-check('120 сегментів з тестового layout', r1.segments.length === 120);
-check('length = segments * SEG_LEN', r1.length === r1.segments.length * road.SEG_LEN);
+check('фініш після 120 сегментів layout', r1.length === 120 * road.SEG_LEN);
+check('за фінішем дорога триває', r1.segments.length >= 120 + 60);
+check('фінішна арка стоїть на лінії фінішу', r1.segments[120].sprites.some(function (s) { return s.type === 'finish'; }));
 check('3 суперники', r1.opponents.length === 3);
-check('стартові z: +400/+800/+1200', r1.opponents[0].z === 400 && r1.opponents[1].z === 800 && r1.opponents[2].z === 1200);
+check('суперники стартують попереду машини гравця, з проміжками', r1.opponents.every(function (o, i) { return o.z === r1.carZ() + 700 * (i + 1); }));
 check('смуги: -0.5/0/0.5', r1.opponents[0].lane === -0.5 && r1.opponents[1].lane === 0 && r1.opponents[2].lane === 0.5);
 
 const rs = makeRace(true,
   [['straight', 20], ['straight', 20], ['straight', 20], ['straight', 20], ['straight', 20]]);
-check('shortTrack обрізає 300 -> ~80+ сегментів', rs.segments.length === 120);
+check('shortTrack обрізає 300 -> ~80+ сегментів', rs.length === 120 * road.SEG_LEN);
 
 const r2 = makeRace(false);
 r2.update(1);
@@ -76,14 +77,14 @@ check('палець пріоритетніший за клавіші', r5.player
 const r6 = makeRace(false);
 r6.playerX = 5;
 r6.update(0.016);
-check('off-road клемп: playerX <= 2', r6.playerX === 2);
+check('узбіччя: playerX <= MAX_X', r6.playerX === race.MAX_X);
 r6.playerX = -5;
 r6.update(0.016);
-check('off-road клемп: playerX >= -2', r6.playerX === -2);
+check('узбіччя: playerX >= -MAX_X', r6.playerX === -race.MAX_X);
 
 const r7 = makeRace(false);
 const cone = { key: '🚧', offset: 0, scale: 1 };
-r7.segments[0].sprites.push(cone);
+r7.segments[Math.floor(r7.carZ() / road.SEG_LEN)].sprites = [cone]; // саме під машиною, а не під камерою
 r7.speed = 1000;
 r7.update(0.016);
 check('конус: speed *= 0.3', r7.speed < 400);
@@ -97,7 +98,7 @@ let finishCount = 0;
 r8.onFinish = function () { finishCount++; };
 let guard = 0;
 while (r8.state === 'running' && guard < 10000) { r8.update(0.05); guard++; }
-check('фініш за 2 сегменти до кінця', r8.state === 'finished' && r8.playerZ >= r8.length - 2 * road.SEG_LEN);
+check('фініш, коли машина перетнула лінію', r8.state === 'finished' && r8.carZ() >= r8.length && r8.carZ() < r8.length + 2 * road.SEG_LEN);
 r8.update(0.05); r8.update(0.05);
 check('onFinish рівно один раз', finishCount === 1);
 
@@ -170,12 +171,51 @@ const rHit = race.create({
   canvas: { width: 800, height: 600, getContext: function () { return null; } },
   trackDef: fakeTrack([['straight', 40]]), playerChar: CHAR, carDef: CAR, opponents: []
 });
-const firstConeIdx = Math.floor(race.CONE_FRACS[0] * rHit.segments.length);
+const firstConeIdx = Math.floor(race.CONE_FRACS[0] * rHit.length / road.SEG_LEN);
 const firstCone = rHit.segments[firstConeIdx].sprites.filter(function (sp) { return sp.key === '🚧'; })[0];
-rHit.playerZ = firstConeIdx * road.SEG_LEN;
+rHit.playerZ = firstConeIdx * road.SEG_LEN - road.CAR_DZ;
 rHit.playerX = firstCone.offset;
 rHit.speed = 1000;
 rHit.update(0.001);
 check('конус із placeCones сповільнює гравця', firstCone.hit === true && rHit.speed < 400);
+
+// Турбо за правильну відповідь і повільніший під'їзд до воріт.
+const rb = makeRace(false, [['straight', 200]]);
+for (let i = 0; i < 80; i++) rb.update(0.05);
+rb.boost(1);
+rb.update(0.3);
+check('турбо: швидше за MAX_SPEED', rb.speed > race.MAX_SPEED && rb.speed <= race.MAX_SPEED * race.BOOST);
+for (let i = 0; i < 60; i++) rb.update(0.05);
+check('турбо минає', rb.speed === race.MAX_SPEED);
+rb.speedCap = 0.8;
+for (let i = 0; i < 40; i++) rb.update(0.05);
+check('speedCap пригальмовує', Math.abs(rb.speed - 0.8 * race.MAX_SPEED) < 1e-6);
+
+// Нахил машини збігається з напрямком повороту.
+const rt = makeRace(false, [['straight', 60]]);
+rt.setKeys(false, true); rt.update(0.1); rt.update(0.1);
+check('кермо праворуч -> steer > 0', rt.steer > 0);
+rt.setKeys(true, false); for (let i = 0; i < 6; i++) rt.update(0.1);
+check('кермо ліворуч -> steer < 0', rt.steer < 0);
+
+// Дитина завжди перемагає: перед фінішем суперники позаду (на кожній трасі).
+tracks.TRACKS.forEach(function (trackDef) {
+  const rw = race.create({
+    canvas: { width: 800, height: 600, getContext: function () { return null; } },
+    trackDef: trackDef, playerChar: CHAR, carDef: CAR,
+    opponents: [0, 1, 2].map(function () { return { charDef: CHAR, carDef: CAR }; })
+  });
+  let g = 0;
+  let overtakes = 0;
+  let ahead = 3;
+  while (rw.state === 'running' && g++ < 20000) {
+    rw.update(1 / 60);
+    const now = rw.opponents.filter(function (o) { return o.z > rw.carZ(); }).length;
+    if (now < ahead) overtakes += ahead - now;
+    ahead = now;
+  }
+  check(trackDef.name + ': гравець фінішує першим', ahead === 0);
+  check(trackDef.name + ': є кого обганяти', overtakes >= 3);
+});
 
 done();

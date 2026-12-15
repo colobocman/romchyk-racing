@@ -52,6 +52,33 @@
     return segments[Math.floor(z / road.SEG_LEN) % segments.length];
   };
 
+  // Висота дороги в довільній точці z (за межами траси — висота краю).
+  road.yAt = function (segments, z) {
+    const last = segments.length - 1;
+    if (z <= 0) return segments[0].p1.world.y;
+    const i = Math.floor(z / road.SEG_LEN);
+    if (i > last) return segments[last].p2.world.y;
+    const seg = segments[i];
+    return utils.lerp(seg.p1.world.y, seg.p2.world.y, (z - i * road.SEG_LEN) / road.SEG_LEN);
+  };
+
+  // Камера їде позаду машини гравця: її висоту рахуємо від дороги ПІД МАШИНОЮ,
+  // тож машина завжди стоїть на тому самому місці екрана, навіть на схилі.
+  road.CAR_DZ = 900;
+  road.camY = function (segments, camZ) {
+    return road.yAt(segments, camZ + road.CAR_DZ) + road.CAM_HEIGHT;
+  };
+
+  // Чи видно з камери точку на висоті h над дорогою в targetZ (чи не ховає її пагорб).
+  road.sightClear = function (segments, camZ, targetZ, h) {
+    const y0 = road.camY(segments, camZ);
+    const y1 = road.yAt(segments, targetZ) + h;
+    for (let z = (Math.floor(camZ / road.SEG_LEN) + 1) * road.SEG_LEN; z < targetZ; z += road.SEG_LEN) {
+      if (road.yAt(segments, z) > utils.lerp(y0, y1, (z - camZ) / (targetZ - camZ))) return false;
+    }
+    return true;
+  };
+
   road.buildTrack = function (trackDef) {
     const segments = [];
     for (let i = 0; i < trackDef.layout.length; i++) {

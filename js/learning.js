@@ -73,6 +73,7 @@
     const count = progress.numbers.level === 0 ? 2 : 3;
     const pool = [];
     for (let v = 1; v <= max; v++) { if (v !== target) pool.push(v); }
+    const word = target > 9 ? 'число' : 'цифру';
     const distractors = utils.shuffle(pool, rng).slice(0, count - 1);
     const options = [{ text: String(target), correct: true }];
     for (let i = 0; i < distractors.length; i++) {
@@ -80,8 +81,8 @@
     }
     return {
       kind: 'number', skill: 'numbers',
-      prompt: utils.fmt('Проїдь через цифру {x}!', { x: target }),
-      say: utils.fmt('Проїдь через цифру {x}!', { x: target }),
+      prompt: utils.fmt('Проїдь через {w} {x}!', { w: word, x: target }),
+      say: utils.fmt('Проїдь через {w} {x}!', { w: word, x: target }),
       options: utils.shuffle(options, rng)
     };
   };

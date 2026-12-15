@@ -60,11 +60,44 @@ cars.forEach(function (car) {
   check('drawCar без opts: не кидає', !threw);
 })();
 
-(function () {
+// Записувач полігонів: перевіряємо геометрію, а не лише «щось намальовано».
+function recordCar(car, opts) {
+  const polys = [];
+  let cur = null;
   const ctx = makeMockCtx();
-  try { sprites.drawCar(ctx, 100, 200, 80, cars[5]); } catch (e) {}
-  check('drawCar bolid: створює градієнт', (ctx.calls.createLinearGradient || 0) > 0);
-})();
+  ctx.beginPath = function () { cur = []; };
+  ctx.moveTo = ctx.lineTo = function (x, y) { cur.push([x, y]); };
+  ctx.fill = function () { if (cur.length > 2) polys.push({ color: String(ctx.fillStyle), pts: cur }); };
+  sprites.drawCar(ctx, 0, 0, 100, car, opts || {});
+  return polys;
+}
+const geo = function (p) { return JSON.stringify(p.map(function (q) { return q.pts.map(function (a) { return a.map(Math.round); }); })); };
+cars.forEach(function (car) {
+  const straight = recordCar(car, {});
+  const right = recordCar(car, { steer: 1 });
+  const left = recordCar(car, { steer: -1 });
+  check('drawCar ' + car.id + ': у повороті силует інший', geo(straight) !== geo(right) && geo(left) !== geo(right));
+  check('drawCar ' + car.id + ': у повороті видно борт (більше граней)', right.length > straight.length && left.length > straight.length);
+  const all = right.concat(left, straight);
+  check('drawCar ' + car.id + ': координати скінченні', all.every(function (p) {
+    return p.pts.every(function (q) { return isFinite(q[0]) && isFinite(q[1]); });
+  }));
+});
+check('drawCar bolid: щонайменше 6 кольорів веселки',
+  ['rgb(', '#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5', '#8E24AA'].every(function (c) {
+    return recordCar(cars[5]).some(function (p) { return p.color.indexOf(c) === 0; });
+  }));
+check('carYaw: праворуч > 0, ліворуч < 0', sprites.carYaw(1) > 0 && sprites.carYaw(-1) < 0 && sprites.carYaw(0) === 0);
+check('carYaw: обмежений', Math.abs(sprites.carYaw(1, 9)) < 1 && Math.abs(sprites.carYaw(-1, -9)) < 1);
+
+[['drawSign', [100, 200, 80, 40, 'М', 'active']], ['drawCone', [10, 10, 20]], ['drawFinish', [100, 200, 300, 150]],
+  ['drawLoco', [0, 50, 40, 1]], ['drawWagon', [0, 50, 40, 12]]].forEach(function (c) {
+  const ctx = makeMockCtx();
+  let threw = false;
+  try { sprites[c[0]].apply(null, [ctx].concat(c[1])); } catch (e) { threw = true; }
+  check(c[0] + ': не кидає і малює', !threw && ctx.calls.fill + ctx.calls.fillRect > 0);
+  check(c[0] + ': save === restore', ctx.calls.save === ctx.calls.restore);
+});
 
 chars.forEach(function (ch) {
   const ctx = makeMockCtx();

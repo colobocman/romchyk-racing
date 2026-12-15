@@ -1,6 +1,7 @@
 const { check, done } = require('./t.js');
 const road = require('../js/road.js');
 const tracks = require('../js/tracks.js');
+const events = require('../js/events.js');
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const PALETTE_KEYS = [
@@ -63,17 +64,17 @@ check('city emoji', city.emoji === '🏙️');
 
 // --- характер: гори = серпантин + пагорби ---
 check('mountains: at least 4 hill elements', hillHeights(mountains).length >= 4);
-check('mountains: hill heights within 40..80',
-  hillHeights(mountains).every(function (h) { return h >= 40 && h <= 80; }));
+check('mountains: hill heights within 3..8',
+  hillHeights(mountains).every(function (h) { return h >= 3 && h <= 8; }));
 check('mountains: curve strengths within 4..6',
   curveStrengths(mountains).every(function (c) { return c >= 4 && c <= 6; }));
 
 // --- характер: море = плавні повороти, майже рівнина ---
 check('sea: gentle curves within 2..3',
   curveStrengths(sea).every(function (c) { return c >= 2 && c <= 3; }));
-check('sea: almost flat (max 2 hills, height <= 20)',
+check('sea: almost flat (max 2 hills, height <= 3)',
   hillHeights(sea).length <= 2 &&
-  hillHeights(sea).every(function (h) { return h <= 20; }));
+  hillHeights(sea).every(function (h) { return h <= 3; }));
 
 // --- характер: місто = прямі + короткі круті повороти, рівнина ---
 check('city: completely flat (no hill elements)', hillHeights(city).length === 0);
@@ -87,5 +88,27 @@ check('bgTrain: mountains and city only',
   mountains.bgTrain === true && city.bgTrain === true && sea.bgTrain === false);
 check('bgBoats: sea only',
   sea.bgBoats === true && mountains.bgBoats === false && city.bgBoats === false);
+
+// --- видимість воріт: головна вимога гри — букву/цифру на дорозі ВИДНО ---
+// Старі пагорби мали нахил понад 1.0 (дорога ставала стіною) і ховали ворота.
+tracks.TRACKS.forEach(function (t) {
+  const built = road.buildTrack(t);
+  const maxSlope = Math.max.apply(null, built.segments.map(function (s) {
+    return Math.abs(s.p2.world.y - s.p1.world.y) / road.SEG_LEN;
+  }));
+  check(t.id + ': нахил дороги не більший за 0.45 (зараз ' + maxSlope.toFixed(2) + ')', maxSlope <= 0.45);
+
+  const gates = events.plan(built.length, {}, function () { return 0.5; })
+    .filter(function (e) { return e.type === 'gate'; });
+  gates.forEach(function (g) {
+    let clear = true;
+    // Останні 30 сегментів під'їзду (~3 с) табличка не ховається за пагорбом.
+    for (let d = 30; d >= 5; d--) {
+      const camZ = Math.max(0, g.z - d * road.SEG_LEN);
+      if (!road.sightClear(built.segments, camZ, g.z, events.SIGN_BOTTOM)) clear = false;
+    }
+    check(t.id + ': ворота ' + (g.z / built.length).toFixed(2) + ' видно весь під\'їзд', clear);
+  });
+});
 
 done();

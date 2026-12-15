@@ -3,10 +3,24 @@
   const screens = {};
 
   let ui = null;
+
+  // Що говорять екрани.
+  const SAY = {
+    menu: 'Привіт, гонщику! Натискай грати!',
+    win: 'Перемога! Ти справжній чемпіон!',
+    sticker: 'Нова наліпка!',
+    album: 'Твої наліпки!',
+    albumEmpty: 'Проїдь гонку і отримаєш наліпку!',
+    locked: 'Цю наліпку ще треба виграти!',
+    who: 'Хто сьогодні гонщик?',
+    car: 'Обери машинку!',
+    track: 'Куди поїдемо?'
+  };
   let cb = {};
   let current = null;
   let hud = null;
   let hudStars = null;
+  let hudCar = null;
   let taskEl = null;
   let taskButtons = [];
 
@@ -62,6 +76,7 @@
     else if (name === 'player') scr = buildPlayer();
     else if (name === 'car') scr = buildCar();
     else if (name === 'track') scr = buildTrack();
+    else if (name === 'album') scr = buildAlbum(data || {});
     else if (name === 'finish') scr = buildFinish(data || {});
     if (!scr) return;
     current = scr;
@@ -86,6 +101,12 @@
       if (cb.onHome) cb.onHome();
     });
     hud.appendChild(hudStars);
+    // Смужка шляху: машинка їде до прапорця — видно, скільки лишилось до фінішу.
+    const track = el('div', 'hud-track');
+    hudCar = el('div', 'hud-track-car', '🏎️');
+    track.appendChild(hudCar);
+    track.appendChild(el('div', 'hud-track-flag', '🏁'));
+    hud.appendChild(track);
     hud.appendChild(mute);
     hud.appendChild(home);
     ui.appendChild(hud);
@@ -95,19 +116,34 @@
     if (hudStars && data && typeof data.stars === 'number') {
       hudStars.textContent = '⭐ ' + data.stars;
     }
+    if (hudCar && data && typeof data.distance === 'number') {
+      hudCar.style.left = (Math.max(0, Math.min(1, data.distance)) * 100).toFixed(1) + '%';
+    }
   };
 
   screens.hideHUD = function () {
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
     hud = null;
     hudStars = null;
+    hudCar = null;
   };
 
   // --- Оверлей завдань (сюжетні зупинки) ---
 
   function emojiRow(emoji, count) {
     const row = el('span', 'task-emoji-row');
-    for (let i = 0; i < count; i++) row.appendChild(el('span', 'task-emoji', emoji));
+    for (let i = 0; i < count; i++) {
+      if (emoji === '🚧' || emoji === '🚃') { // ті самі конуси й вагончики, що й на дорозі
+        const cv = document.createElement('canvas');
+        cv.className = 'task-emoji';
+        cv.width = 72; cv.height = 72;
+        if (emoji === '🚧') root.sprites.drawCone(cv.getContext('2d'), 36, 70, 56);
+        else root.sprites.drawWagon(cv.getContext('2d'), 0, 62, 72, i);
+        row.appendChild(cv);
+      } else {
+        row.appendChild(el('span', 'task-emoji', emoji));
+      }
+    }
     return row;
   }
 
@@ -123,7 +159,7 @@
 
   screens.showTask = function (task, onAnswer) {
     screens.hideTask();
-    taskEl = el('div', 'task');
+    taskEl = el('div', 'task task-' + task.kind);
     const box = el('div', 'task-box');
     box.appendChild(el('div', 'task-prompt', task.prompt));
     if (task.visual) box.appendChild(buildVisual(task.visual));
@@ -144,10 +180,58 @@
   // --- Банер підказки воріт (питання поверх гонки) ---
   let promptEl = null;
 
-  screens.showPrompt = function (text) {
+  // target — шукана буква/цифра: показуємо її такою ж табличкою, як над дорогою.
+  screens.showPrompt = function (text, target) {
     screens.hidePrompt();
-    promptEl = el('div', 'hud-prompt', text);
+    promptEl = el('div', 'hud-prompt');
+    if (target) {
+      promptEl.appendChild(el('span', 'hud-prompt-text', text.replace(' ' + target + '!', '')));
+      promptEl.appendChild(el('span', 'hud-prompt-sign', target));
+    } else {
+      promptEl.textContent = text;
+    }
     ui.appendChild(promptEl);
+  };
+
+  // Велика буква/цифра на мить після воріт: ✅ або «ось вона була».
+  let toastEl = null;
+
+  screens.showToast = function (text, good) {
+    screens.hideToast();
+    toastEl = el('div', 'hud-toast ' + (good ? 'good' : 'bad'), text);
+    toastEl.appendChild(el('span', 'hud-toast-mark', good ? '⭐' : '👀'));
+    const mine = toastEl;
+    mine.addEventListener('animationend', function (e) {
+      if (e.target === mine && toastEl === mine) screens.hideToast();
+    });
+    ui.appendChild(mine);
+  };
+
+  screens.hideToast = function () {
+    if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+    toastEl = null;
+  };
+
+  // Відлік «3, 2, 1, Руш!» перед стартом. null — прибрати.
+  let countEl = null;
+
+  screens.showCount = function (text, hint) {
+    if (countEl && countEl.parentNode) countEl.parentNode.removeChild(countEl);
+    countEl = null;
+    if (text === null) return;
+    countEl = el('div', 'hud-count');
+    countEl.appendChild(el('div', 'hud-count-num', text));
+    if (hint) {
+      const h = el('div', 'hud-hint');
+      h.appendChild(el('span', 'hud-hint-hand', '👆'));
+      h.appendChild(el('span', '', hint));
+      countEl.appendChild(h);
+    }
+    ui.appendChild(countEl);
+  };
+
+  screens.fadePrompt = function () {
+    if (promptEl) promptEl.classList.add('faded');
   };
 
   screens.hidePrompt = function () {
@@ -188,18 +272,24 @@
       if (cb.onPlay) cb.onPlay();
     });
     hero.appendChild(play);
+    const album = el('button', 'btn btn-small', '📒 Наліпки');
+    album.addEventListener('click', function () {
+      root.audio.sfx('click');
+      if (cb.onAlbum) cb.onAlbum();
+    });
+    hero.appendChild(album);
     s.appendChild(hero);
-    root.audio.speak('Ромчик-Гонщик! Натисни грати!');
+    root.audio.speak(SAY.menu);
     return s;
   }
 
   function buildCardScreen(titleText, items, renderCard, speakFor, onDone) {
-    const s = el('div', 'screen');
+    const s = el('div', 'screen screen-cards');
     decorScreen(s);
     s.appendChild(buildMuteButton());
     const hero = el('div', 'menu-hero');
     hero.appendChild(el('h2', 'title', titleText));
-    const grid = el('div', 'cards');
+    const grid = el('div', 'cards cards-' + items.length);
     const next = el('button', 'btn btn-next hidden', 'Далі ▶');
     let picked = null;
     items.forEach(function (item) {
@@ -228,24 +318,24 @@
   }
 
   function buildPlayer() {
-    return buildCardScreen('Хто сьогодні гонщик?', root.sprites.CHARACTERS,
+    return buildCardScreen(SAY.who, root.sprites.CHARACTERS,
       function (card, ch) {
         const cv = document.createElement('canvas');
-        cv.width = 120; cv.height = 130;
-        root.sprites.drawCharacter(cv.getContext('2d'), 60, 8, 96, ch);
+        cv.width = 240; cv.height = 240;
+        root.sprites.drawCharacter(cv.getContext('2d'), 120, 10, 220, ch);
         card.appendChild(cv);
         card.appendChild(el('div', 'card-label', ch.name));
       },
-      function (ch) { return ch.name; },
+      function (ch) { return ch.hello; },
       function (ch) { if (cb.onPlayerPicked) cb.onPlayerPicked(ch); });
   }
 
   function buildCar() {
-    return buildCardScreen('Обери машинку!', root.sprites.CAR_TYPES,
+    return buildCardScreen(SAY.car, root.sprites.CAR_TYPES,
       function (card, car) {
         const cv = document.createElement('canvas');
-        cv.width = 120; cv.height = 110;
-        root.sprites.drawCar(cv.getContext('2d'), 60, 100, 84, car, {});
+        cv.width = 300; cv.height = 240;
+        root.sprites.drawCar(cv.getContext('2d'), 158, 200, 190, car, { steer: -0.85 }); // у три чверті
         card.appendChild(cv);
         card.appendChild(el('div', 'card-label', car.label));
       },
@@ -287,17 +377,47 @@
   }
 
   function buildTrack() {
-    return buildCardScreen('Куди поїдемо?', root.tracks.TRACKS,
+    return buildCardScreen(SAY.track, root.tracks.TRACKS,
       function (card, tr) {
         card.classList.add('card-track');
         const cv = document.createElement('canvas');
-        cv.width = 150; cv.height = 110;
-        drawTrackPreview(cv.getContext('2d'), 150, 110, tr);
+        cv.width = 300; cv.height = 220;
+        drawTrackPreview(cv.getContext('2d'), 300, 220, tr);
         card.appendChild(cv);
         card.appendChild(el('div', 'card-label', tr.name));
       },
       function (tr) { return tr.name; },
       function (tr) { if (cb.onTrackPicked) cb.onTrackPicked(tr); });
+  }
+
+  // Альбом: зібрані наліпки кольорові, решта — сірі силуети «ще попереду».
+  function buildAlbum(data) {
+    const have = data.stickers || [];
+    const all = root.learning.STICKERS;
+    const s = el('div', 'screen screen-album');
+    s.appendChild(buildMuteButton());
+    const home = el('button', 'btn btn-corner btn-home', '🏠');
+    home.addEventListener('click', function () {
+      root.audio.sfx('click');
+      if (cb.onHome) cb.onHome();
+    });
+    s.appendChild(home);
+    const count = all.filter(function (st) { return have.indexOf(st.id) >= 0; }).length;
+    s.appendChild(el('h2', 'title', '📒 ' + count + ' з ' + all.length));
+    const grid = el('div', 'album-grid');
+    all.forEach(function (st) {
+      const got = have.indexOf(st.id) >= 0;
+      const b = el('button', 'album-cell' + (got ? '' : ' album-missing'), st.emoji);
+      b.setAttribute('aria-label', got ? st.label : 'Ще не зібрана наліпка');
+      b.addEventListener('click', function () {
+        root.audio.sfx('pop');
+        root.audio.speak(got ? st.label : SAY.locked);
+      });
+      grid.appendChild(b);
+    });
+    s.appendChild(grid);
+    root.audio.speak(count ? SAY.album : SAY.albumEmpty);
+    return s;
   }
 
   function buildFinish(data) {
@@ -317,14 +437,15 @@
     s.appendChild(el('div', 'trophy', '🏆'));
     s.appendChild(el('h2', 'title', 'Перемога!'));
     s.appendChild(el('div', 'finish-stars', '⭐ ' + (data.stars || 0)));
-    let sayText = 'Перемога, ' + (data.charName || '') + '! У тебе ' + (data.stars || 0) + ' зірочок!';
+    root.audio.speak(SAY.win);
     if (data.sticker) {
       const st = el('div', 'sticker');
       st.appendChild(el('div', 'sticker-emoji', data.sticker.emoji));
       st.appendChild(el('div', 'sticker-label', 'Нова наліпка!'));
       st.appendChild(el('div', 'sticker-name', data.sticker.label));
       s.appendChild(st);
-      sayText += ' Нова наліпка: ' + data.sticker.label + '!';
+      root.audio.speak(SAY.sticker, true);
+      root.audio.speak(data.sticker.label, true);
     }
     const row = el('div', 'btn-row');
     const again = el('button', 'btn', 'Ще раз!');
@@ -340,7 +461,6 @@
     row.appendChild(again);
     row.appendChild(other);
     s.appendChild(row);
-    root.audio.speak(sayText);
     return s;
   }
 

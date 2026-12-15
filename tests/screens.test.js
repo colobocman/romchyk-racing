@@ -12,4 +12,8 @@ check('showHUD is function', typeof screens.showHUD === 'function');
 check('updateHUD is function', typeof screens.updateHUD === 'function');
 check('hideHUD is function', typeof screens.hideHUD === 'function');
 
+['showPrompt', 'hidePrompt', 'showToast', 'hideToast', 'showCount'].forEach(function (n) {
+  check(n + ' is function', typeof screens[n] === 'function');
+});
+
 done();

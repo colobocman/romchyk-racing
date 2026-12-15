@@ -1,4 +1,4 @@
-const CACHE = 'rg-v3';
+const CACHE = 'rg-v4';
 const FILES = [
   './',
   './index.html',
@@ -23,7 +23,9 @@ const FILES = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE)
-      .then(function (cache) { return cache.addAll(FILES); })
+      .then(function (cache) { return cache.addAll(FILES.map(function (f) {
+        return new Request(f, { cache: 'reload' }); // повз HTTP-кеш, інакше в нову версію потрапляють старі файли
+      })); })
       .then(function () { return self.skipWaiting(); })
   );
 });

@@ -66,7 +66,8 @@ const ui = {
   updateHUD(d) { this.hud = d; },
   markWrong(i) { this.wrongIdx = i; },
   markCorrect(i) { this.correctIdx = i; },
-  showPrompt(t) { this.promptText = t; },
+  showPrompt(t, target) { this.promptText = t; this.promptTarget = target; },
+  showToast(t, good) { this.toast = { t, good }; },
   hidePrompt() { this.promptHiddenN++; this.promptText = null; }
 };
 const r = {
@@ -77,7 +78,8 @@ const r = {
   playerChar: { name: 'Ромчик' },
   pause() { this.state = 'paused'; this.pausedN++; },
   resume() { this.state = 'running'; this.resumedN++; },
-  confetti() { this.confettiN++; }
+  confetti() { this.confettiN++; },
+  boosted: 0, boost(s) { this.boosted += s; }
 };
 const prg = learning.createProgress();
 const ctrl = events.createController(r, prg, ui, makeRng(5));
@@ -94,6 +96,12 @@ check('gate: laneXs відповідає кількості опцій',
 check('gate: банер підказки показано', ui.promptText === gate1.task.prompt);
 const gseg = road.findSegment(segments, gate1.z);
 check('gate: таблички додано у сегмент', gseg.sprites.length === gate1.task.options.length);
+check('gate: на табличках саме варіанти відповіді',
+  gseg.sprites.map(s => s.key).join() === gate1.task.options.map(o => String(o.text)).join());
+check('gate: банер знає шукану букву/цифру', ui.promptTarget === String(gate1.task.options.find(o => o.correct).text));
+r.playerX = gate1.laneXs[1]; r.onTick(r, 0.016);
+check('gate: світиться табличка, під яку їде машина', gseg.sprites[1].state === 'active' && gseg.sprites[0].state === '');
+check('gate: під\'їзд повільніший', r.speedCap < 1);
 
 const gCorrect = gate1.task.options.findIndex(o => o.correct);
 r.playerX = gate1.laneXs[gCorrect];
@@ -101,6 +109,8 @@ r.playerZ = gate1.z;
 r.onTick(r, 0.016);
 check('gate: правильний проїзд дає зірочку', prg.stars === 1);
 check('gate: конфеті', r.confettiN === 1);
+check('gate: турбо за правильну відповідь', r.boosted > 0);
+check('gate: велика підказка після воріт', ui.toast.good === true && ui.toast.t === String(gate1.task.options[gCorrect].text));
 check('gate: HUD оновлено', ui.hud !== null && ui.hud.stars === 1);
 check('gate: подія завершена', gate1.done === true);
 check('gate: банер підказки сховано', ui.promptHiddenN >= 1);
@@ -135,5 +145,26 @@ check('stop: правильна — зірочка', prg.stars === starsBefore +
 check('stop: правильна — оверлей сховано', ui.hiddenN === 1);
 check('stop: правильна — гонка їде далі', r.state === 'running' && r.resumedN === 1);
 check('stop: сцену прибрано', r.stopScene === null);
+
+// Ворота, що йдуть одразу за зупинкою: підказка має лишитися на екрані (раніше губилась).
+(function () {
+  const segs = [];
+  road.addRoad(segs, 167, 167, 166, 0, 0);
+  const rr = Object.assign({}, r, { length: 500 * road.SEG_LEN, segments: segs, playerZ: 0, playerX: 0, state: 'running', stopScene: null });
+  const c = events.createController(rr, learning.createProgress(), ui, makeRng(3));
+  const missing = [];
+  for (rr.playerZ = 0; rr.playerZ < rr.length; rr.playerZ += 50) {
+    rr.onTick(rr, 0.016);
+    if (c.active) {
+      rr.stopScene.t = 5; rr.onTick(rr, 0.016);
+      ui.shownTask.cb(c.active.task.options.findIndex(o => o.correct));
+    }
+    const open = c.events.find(e => e.type === 'gate' && e.task && !e.done);
+    if (open && ui.promptText !== open.task.prompt) missing.push(open.z);
+  }
+  check('усі 9 подій відбулися', c.events.every(e => e.done));
+  check('поки ворота попереду — підказка на екрані', missing.length === 0);
+  check('після проїзду табличок не лишилось', segs.every(s => s.sprites.length === 0));
+})();
 
 done();

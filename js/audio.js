@@ -7,20 +7,44 @@
   let speechUnlocked = false;
   let voicesHooked = false;
   let ukVoice = null;
+  let noUkVoice = false; // голоси завантажились, але українського серед них немає
   let engineOsc = null;
   let engineFilter = null;
   let engineGain = null;
 
+  // Серед українських голосів пристрою беремо найприродніший: нейронні й покращені
+  // звучать значно краще за стандартний «компактний».
   audio.pickUkrainianVoice = function (voices) {
-    if (!voices) return null;
-    for (let i = 0; i < voices.length; i++) {
-      const lang = (voices[i].lang || '').toLowerCase();
-      if (lang.indexOf('uk') === 0) return voices[i];
+    let best = null;
+    let bestScore = 0;
+    for (let i = 0; i < (voices || []).length; i++) {
+      const name = voices[i].name || '';
+      const byLang = (voices[i].lang || '').toLowerCase().indexOf('uk') === 0;
+      if (!byLang && !/ukrain|lesya/i.test(name)) continue;
+      const id = name + ' ' + (voices[i].voiceURI || '');
+      let score = 1;
+      if (/natural|neural|premium/i.test(id)) score = 4;
+      else if (/enhanced|покращ/i.test(id)) score = 3;
+      else if (/google/i.test(id)) score = 2;
+      if (byLang) score += 10; // позначка мови надійніша за назву
+      if (score > bestScore) { best = voices[i]; bestScore = score; }
     }
-    for (let i = 0; i < voices.length; i++) {
-      if (/ukrain|lesya/i.test(voices[i].name || '')) return voices[i];
-    }
-    return null;
+    return best;
+  };
+
+  // Самотню літеру синтезатор читає як звук або пропускає — називаємо її за абеткою.
+  const LETTER_NAMES = {
+    'А': 'а', 'Б': 'бе', 'В': 'ве', 'Г': 'ге', 'Ґ': 'ґе', 'Д': 'де', 'Е': 'е', 'Є': 'є', 'Ж': 'же', 'З': 'зе',
+    'И': 'и', 'І': 'і', 'Ї': 'ї', 'Й': 'йот', 'К': 'ка', 'Л': 'ел', 'М': 'ем', 'Н': 'ен', 'О': 'о', 'П': 'пе',
+    'Р': 'ер', 'С': 'ес', 'Т': 'те', 'У': 'у', 'Ф': 'еф', 'Х': 'ха', 'Ц': 'це', 'Ч': 'че', 'Ш': 'ша', 'Щ': 'ща',
+    'Ю': 'ю', 'Я': 'я'
+  };
+
+  audio.spokenText = function (text) {
+    return text.replace(/букв[ау] ([А-ЯҐЄІЇ])(?=[!.?])/, function (m, ch) {
+      if (ch === 'Ь') return 'м\'який знак';
+      return m.slice(0, -1) + LETTER_NAMES[ch];
+    });
   };
 
   function audioCtxClass() {
@@ -37,7 +61,9 @@
   function refreshVoice() {
     const synth = speechApi();
     if (!synth || typeof synth.getVoices !== 'function') return;
-    ukVoice = audio.pickUkrainianVoice(synth.getVoices());
+    const voices = synth.getVoices();
+    ukVoice = audio.pickUkrainianVoice(voices);
+    noUkVoice = !!voices && voices.length > 0 && !ukVoice;
   }
 
   audio.init = function () {
@@ -133,6 +159,9 @@
       tone({ from: 1047, dur: 0.8, type: 'triangle', vol: 0.2, at: 0.6 });
       tone({ from: 784, dur: 0.25, type: 'triangle', vol: 0.12, at: 1.45 });
       tone({ from: 1047, dur: 0.5, type: 'triangle', vol: 0.16, at: 1.55 });
+    } else if (name === 'turbo') {
+      noiseBurst(0.7, 0.12);
+      tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });
     } else if (name === 'pop') {
       tone({ from: 400, to: 900, dur: 0.08, vol: 0.15 });
     } else if (name === 'click') {
@@ -181,16 +210,26 @@
     engineGain = null;
   };
 
-  audio.speak = function (text) {
+  // Згорнули гру чи заблокували телефон — двигун не має гудіти далі.
+  audio.setHidden = function (hidden) {
+    const synth = speechApi();
+    if (hidden && synth) synth.cancel();
+    if (!ctx) return;
+    if (hidden) ctx.suspend(); else ctx.resume();
+  };
+
+  // queue: договорити попередню фразу, а не перебивати її.
+  audio.speak = function (text, queue) {
     if (muted) return;
     const synth = speechApi();
-    if (!synth) return;
+    // Чужомовний голос читає українське нерозбірливо — краще хай говорить картинка.
+    if (!synth || noUkVoice) return;
     try {
-      synth.cancel();
-      const u = new window.SpeechSynthesisUtterance(text);
+      if (!queue) synth.cancel();
+      const u = new window.SpeechSynthesisUtterance(audio.spokenText(text));
       u.lang = 'uk-UA';
-      u.rate = 0.95;
-      u.pitch = 1.05;
+      u.rate = 0.9; // дитині 4 роки — трохи повільніше
+      u.pitch = 1;
       if (ukVoice) u.voice = ukVoice;
       synth.speak(u);
     } catch (e) {}
