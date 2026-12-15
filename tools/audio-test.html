@@ -27,8 +27,6 @@
   <button id="engine-start">Завести мотор</button>
   <button id="engine-stop">Заглушити</button>
   <label>Швидкість <input id="speed" type="range" min="0" max="1" step="0.01" value="0"></label>
-  <h2>Озвучка</h2>
-  <div id="phrases"></div>
   <h2>Тиша</h2>
   <button id="mute">🔊 Звук увімкнено</button>
   <script src="../js/audio.js"></script>
@@ -37,25 +35,12 @@
       'use strict';
       const audio = window.RG.audio;
       const SFX = ['honk', 'ding', 'wrong', 'train', 'whistle', 'win', 'pop', 'click', 'crash'];
-      const PHRASES = [
-        'Привіт, Ромчику!',
-        'Проїдь через букву А!',
-        'Скільки вагонів у потяга?',
-        'Молодець, Ромчику!'
-      ];
       const sfxBox = document.getElementById('sfx');
       SFX.forEach(function (name) {
         const b = document.createElement('button');
         b.textContent = name;
         b.addEventListener('click', function () { audio.init(); audio.sfx(name); });
         sfxBox.appendChild(b);
-      });
-      const phraseBox = document.getElementById('phrases');
-      PHRASES.forEach(function (text) {
-        const b = document.createElement('button');
-        b.textContent = text;
-        b.addEventListener('click', function () { audio.init(); audio.speak(text); });
-        phraseBox.appendChild(b);
       });
       document.getElementById('engine-start').addEventListener('click', function () {
         audio.init();

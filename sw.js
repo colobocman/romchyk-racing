@@ -1,4 +1,4 @@
-const CACHE = 'rg-v4';
+const CACHE = 'rg-v5';
 const FILES = [
   './',
   './index.html',
@@ -31,13 +31,21 @@ self.addEventListener('install', function (e) {
 });
 
 self.addEventListener('activate', function (e) {
+  let hadVoice = false; // версії до v5 говорили системним голосом
   e.waitUntil(
     caches.keys()
       .then(function (keys) {
+        hadVoice = keys.some(function (k) { return /^rg-v[1-4]$/.test(k); });
         return Promise.all(keys.filter(function (k) { return k !== CACHE; })
           .map(function (k) { return caches.delete(k); }));
       })
       .then(function () { return self.clients.claim(); })
+      .then(function () { return hadVoice ? self.clients.matchAll({ type: 'window' }) : []; })
+      .then(function (pages) {
+        // Відкриту стару версію перезавантажуємо одразу. Не чекаємо на navigate:
+        // його запит сам чекає, поки завершиться ця активація.
+        pages.forEach(function (c) { c.navigate(c.url).catch(function () {}); });
+      })
   );
 });
 
