@@ -52,81 +52,129 @@
     }
   }
 
-  // Сюжетна сцена стоїть НА дорозі попереду: baseY — екранна висота дороги в цьому місці.
-  function drawStopScene(ctx, w, h, scene, baseY) {
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    if (scene.type === 'train') {
-      // Переїзд: рейки впоперек дороги, потяг і рівно scene.count вагонів.
-      const u = Math.min(w * 0.96 / (scene.count + 1), h * 0.2, w * 0.24);
-      ctx.fillStyle = '#8D6E63';
-      ctx.fillRect(0, baseY - u * 0.05, w, u * 0.16);
-      ctx.fillStyle = '#5D4037';
-      for (let x = 0; x < w; x += u * 0.22) ctx.fillRect(x, baseY - u * 0.04, u * 0.08, u * 0.14);
-      ctx.fillStyle = '#CFD8DC';
-      ctx.fillRect(0, baseY - u * 0.02, w, Math.max(2, u * 0.03));
-      ctx.fillRect(0, baseY + u * 0.06, w, Math.max(2, u * 0.03));
-      const total = (scene.count + 1) * u;
-      const p = utils.easeInOut(Math.min(scene.t / 2.2, 1));
-      const left = utils.lerp(w + u, (w - total) / 2, p);
-      sprites.drawLoco(ctx, left, baseY, u, scene.t);
-      for (let i = 0; i < scene.count; i++) sprites.drawWagon(ctx, left + u * (i + 1), baseY, u, i);
-      // Шлагбаум опускається ближче до нас, нижче коліс, тож вагонів не закриває.
-      const by = baseY + u * 0.36;
-      const arm = w * 0.34;
-      const blink = Math.floor(scene.t * 3) % 2;
-      [-1, 1].forEach(function (s, k) {
-        const px = w / 2 + s * w * 0.4;
-        ctx.fillStyle = '#ECEFF1';
-        ctx.fillRect(px - u * 0.04, by - u * 0.22, u * 0.08, u * 0.42);
-        ctx.fillStyle = blink === k ? '#FF1744' : '#7F0000';
-        ctx.beginPath();
-        ctx.arc(px, by - u * 0.26, u * 0.08, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.translate(px, by);
-        ctx.rotate(s * (1 - Math.min(scene.t, 1)) * 1.1);
-        for (let i = 0; i < 6; i++) {
-          ctx.fillStyle = i % 2 === 0 ? '#E53935' : '#FFFFFF';
-          ctx.fillRect(s < 0 ? i * arm / 6 : -(i + 1) * arm / 6, -u * 0.04, arm / 6, u * 0.08);
-        }
-        ctx.restore();
-      });
-    } else if (scene.type === 'police') {
-      // Поліцейський зупиняє нас жестом, поряд — машина з мигалками.
-      const size = Math.round(Math.min(h * 0.22, w * 0.3));
-      const drive = utils.easeInOut(Math.min(scene.t / 0.9, 1));
-      const px = utils.lerp(w + size, w / 2 + size * 0.75, drive);
-      ctx.font = size + 'px sans-serif';
-      ctx.fillText('🚓', px, baseY + size * 0.1);
-      ctx.font = Math.round(size * 0.8) + 'px sans-serif';
-      ctx.fillText('👮', w / 2 - size * 0.45, baseY + size * 0.1);
-      ctx.font = Math.round(size * 0.34) + 'px sans-serif';
-      ctx.fillText('🛑', w / 2 - size * 1, baseY - size * 0.25 + Math.sin(scene.t * 5) * size * 0.04);
-      const on = Math.floor(scene.t * 4) % 2 === 0;
-      [['#2979FF', -0.1, on], ['#FF1744', 0.1, !on]].forEach(function (l) {
-        ctx.globalAlpha = l[2] ? 0.9 : 0.25;
-        ctx.fillStyle = l[0];
-        ctx.beginPath();
-        ctx.arc(px + l[1] * size, baseY - size * 0.62, size * 0.09, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    } else if (scene.type === 'roadwork') {
-      // Трактор працює, а рівно scene.count конусів з'являються по черзі.
-      const u = Math.min(w * 0.94 / (scene.count + 2.2), h * 0.15);
-      const left = (w - u * (scene.count + 2)) / 2;
-      ctx.fillStyle = '#6D4C41';
-      ctx.fillRect(left, baseY - u * 0.02, u * (scene.count + 2), u * 0.12);
-      ctx.font = Math.round(u * 1.8) + 'px sans-serif';
-      ctx.fillText('🚜', left + u * 0.9, baseY + Math.sin(scene.t * 9) * u * 0.03);
-      for (let i = 0; i < scene.count; i++) {
-        const appear = utils.clamp(scene.t * 3 - i * 0.35, 0, 1);
-        if (appear <= 0) continue;
-        sprites.drawCone(ctx, left + u * (2.4 + i), baseY + u * 0.08 - (1 - appear) * u, u * 0.8);
+  // --- Сюжетні зупинки: сцена стоїть у світі, на своєму сегменті дороги. ---
+  // Здалеку її видно маленькою, а машина спиняється за road.STOP_GAP до неї.
+  const BRAKE = race.MAX_SPEED * 0.75;
+  const VIEW = road.STOP_GAP + road.CAR_DZ; // від камери до сцени, коли машина стоїть
+
+  // Скільки відчиняється дорога після відповіді: 0 — закрито, 1 — вільно.
+  race.openness = function (scene) {
+    return scene.open === null ? 0 : utils.clamp(scene.open / 0.9, 0, 1);
+  };
+
+  // Де паровоз відносно середини дороги, у вагонах (додатне — праворуч).
+  // О scene.lead він посередині, а далі щокроку scene.step — наступний вагон.
+  race.trainPos = function (scene) {
+    const k = (scene.t - scene.lead) / scene.step;
+    const tail = scene.count + 0.4;
+    return -(k <= tail ? k : k + (k - tail) * (k - tail) * 1.2); // порахували всіх — потяг набирає хід
+  };
+
+  // g: x, y — середина дороги на екрані; half — її півширина; u — «метр» сцени в px;
+  // near(dz) — та сама точка на dz ближче до камери; fade — прозорість поблизу камери.
+  function drawTrainScene(ctx, W, g, scene, t) {
+    const far = g.near(-170);
+    ctx.fillStyle = '#A1887F'; // насип і шпали
+    ctx.fillRect(0, far.y - g.u * 0.02, W, g.y - far.y + g.u * 0.05);
+    ctx.fillStyle = '#5D4037';
+    const gap = g.u * 0.16;
+    for (let x = g.x % gap - gap; x < W; x += gap) ctx.fillRect(x, far.y - g.u * 0.01, gap * 0.45, g.y - far.y + g.u * 0.03);
+    ctx.fillStyle = '#6D4C41'; // настил, яким машини переїжджають колію
+    ctx.fillRect(g.x - g.half, far.y - g.u * 0.01, g.half * 2, g.y - far.y + g.u * 0.03);
+    ctx.fillStyle = '#ECEFF1';
+    ctx.fillRect(0, far.y, W, Math.max(1.5, g.u * 0.018));
+    ctx.fillRect(0, g.y - g.u * 0.005, W, Math.max(1.5, g.u * 0.022));
+
+    if (scene.active) {
+      const pos = race.trainPos(scene);
+      const base = g.y + g.u * 0.01;
+      const roll = pos * 9;
+      for (let i = scene.count; i >= 0; i--) {
+        const x = g.x + (pos + i - 0.5) * g.u;
+        if (x > W || x < -g.u) continue;
+        if (i === 0) sprites.drawLoco(ctx, x, base, g.u, t, roll);
+        else sprites.drawWagon(ctx, x, base, g.u, i - 1, roll);
+      }
+      // Порахований вагон везе над собою своє число.
+      const n = scene.counted || 0;
+      if (n > 0 && n <= scene.count) {
+        const age = scene.t - (scene.lead + n * scene.step);
+        const size = g.u * 0.37 * (1 + 0.5 * Math.max(0, 1 - age / 0.2));
+        // На низькому екрані число опускаємо на дах вагона, щоб його не ховав лічильник зірок.
+        sprites.drawBoard(ctx, g.x + (pos + n) * g.u, Math.max(base - g.u * 0.78, ctx.canvas.height * 0.17 + size), size, String(n));
       }
     }
-    ctx.restore();
+
+    // Шлагбауми й ліхтарі — з нашого боку колії.
+    const b = g.near(260);
+    const down = scene.active ? utils.easeInOut(utils.clamp(scene.t / 1.1, 0, 1)) * (1 - race.openness(scene)) : 0;
+    const blink = scene.active && scene.open === null ? Math.floor(t * 3) % 2 : -1;
+    ctx.globalAlpha = g.fade;
+    [-1, 1].forEach(function (s, k) {
+      const px = b.x + s * b.half * 1.12;
+      const ph = b.u * 0.56;
+      ctx.fillStyle = '#ECEFF1';
+      ctx.fillRect(px - b.u * 0.025, b.y - ph, b.u * 0.05, ph);
+      ctx.fillStyle = '#E53935';
+      ctx.fillRect(px - b.u * 0.025, b.y - ph * 0.75, b.u * 0.05, ph * 0.12);
+      ctx.fillStyle = '#263238';
+      ctx.beginPath(); ctx.arc(px, b.y - ph, b.u * 0.085, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = blink === k ? '#FF1744' : '#7F0000';
+      ctx.beginPath(); ctx.arc(px, b.y - ph, b.u * 0.06, 0, Math.PI * 2); ctx.fill();
+      if (blink === k) {
+        ctx.fillStyle = 'rgba(255,23,68,0.3)';
+        ctx.beginPath(); ctx.arc(px, b.y - ph, b.u * 0.14, 0, Math.PI * 2); ctx.fill();
+      }
+      const arm = b.half * 1.06;
+      ctx.save();
+      ctx.translate(px, b.y - b.u * 0.17);
+      ctx.rotate(s * (1 - down) * 1.35);
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#E53935' : '#FFFFFF';
+        ctx.fillRect(s < 0 ? i * arm / 8 : -(i + 1) * arm / 8, -b.u * 0.028, arm / 8 + 0.5, b.u * 0.056);
+      }
+      ctx.restore();
+    });
+  }
+
+  function drawPoliceScene(ctx, W, g, scene, t, carW) {
+    const open = race.openness(scene);
+    // Машина стоїть упоперек правої смуги; після відповіді вона їде поперед нас (r.escort).
+    if (scene.open === null) {
+      sprites.drawCar(ctx, g.x + g.half * 0.55, g.y, carW * 1.15, sprites.POLICE_CAR, { view: -0.8, t: t });
+    }
+    sprites.drawOfficer(ctx, g.x - g.half * utils.lerp(0.3, 1.3, utils.easeInOut(open)), g.near(60).y,
+      g.u * 0.86, scene.text || '', scene.open === null ? 0 : 1, t);
+  }
+
+  function drawRoadworkScene(ctx, W, g, scene, t) {
+    const open = race.openness(scene);
+    const away = utils.easeInOut(open) * g.half * 1.7;
+    ctx.fillStyle = '#4E342E'; // розкопана яма, яку засипають, щойно дорогу відкрито
+    ctx.globalAlpha = g.fade * (1 - open);
+    ctx.beginPath(); ctx.ellipse(g.x - g.half * 0.25, g.near(-40).y, g.half * 0.4, g.u * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = g.fade;
+    const back = g.near(-160);
+    sprites.drawDigger(ctx, back.x + back.half * 0.4 + away, back.y, back.u * 0.72, t, scene.open === null ? t * 0.45 : 0.25);
+    sprites.drawWorkSign(ctx, g.x - g.half * 1.18, g.y, g.u * 0.62);
+    // Рівно scene.count конусів упоперек дороги: з'являються по одному, потім розлітаються на узбіччя.
+    const f = g.near(170);
+    const n = scene.active ? scene.count : 0;
+    const span = Math.min(f.half * 2.3, f.half * 0.52 * n);
+    const cw = Math.min(span / Math.max(1, n) * 0.86, f.u * 0.36);
+    for (let i = 0; i < n; i++) {
+      const born = utils.clamp((scene.t - scene.lead - i * scene.step) / 0.25, 0, 1);
+      if (born <= 0) continue;
+      const lane = (i + 0.5) / n - 0.5;
+      const side = lane < 0 ? -1 : 1;
+      const hop = scene.counted === i + 1 && scene.open === null ? Math.abs(Math.sin(scene.t * 9)) * cw * 0.35 : 0;
+      const x = f.x + lane * span + side * open * f.half * 1.5;
+      const y = f.y - (1 - born) * f.u * 0.6 - hop - Math.sin(open * Math.PI) * f.u * 0.35;
+      sprites.drawCone(ctx, x, y, cw);
+      if (scene.counted === i + 1 && scene.recount && scene.open === null) {
+        sprites.drawBoard(ctx, x, y - cw * 1.25, Math.max(cw * 0.95, f.u * 0.22), String(i + 1));
+      }
+    }
   }
 
   race.create = function (opts) {
@@ -160,6 +208,9 @@
       }),
       stars: 0, trackDef: trackDef, playerChar: opts.playerChar, carDef: opts.carDef,
       stopScene: null, onTick: null, onFinish: null,
+      scenes: [],     // сцени зупинок: події додають їх на свої сегменти
+      stopZ: null,    // де машина має спинитись перед сценою
+      escort: null,   // поліцейська машина, що їде попереду
       speedCap: 1, // біля воріт події просять їхати повільніше, щоб встигнути прочитати
       boostT: 0
     };
@@ -167,6 +218,12 @@
     // ворота, зупинки й фініш рахуємо від машини — там, де дитина її бачить.
     r.carZ = function () { return r.playerZ + road.CAR_DZ; };
     r.boost = function (sec) { r.boostT = sec; };
+    // За скільки до stopZ треба почати гальмувати, щоб зупинка вийшла м'якою.
+    r.brakeDistance = function () { return r.speed * r.speed / (2 * BRAKE); };
+    r.sendEscort = function (z) {
+      r.escort = { z: z, lane: 0.55, x: 0.55, steer: 0, phase: 0, t: 0, speed: Math.max(r.speed, 600),
+        charDef: sprites.POLICE_DRIVER, carDef: sprites.POLICE_CAR };
+    };
 
     let pointerX = null;
     let keyLeft = false;
@@ -179,10 +236,18 @@
 
     r.setPointerX = function (xNorm) { pointerX = xNorm; };
     r.setKeys = function (left, right) { keyLeft = !!left; keyRight = !!right; };
-    r.pause = function () { r.state = 'paused'; };
+    let brake = 0;
+    // stopZ — де саме спинитись; без нього машина просто швидко гальмує.
+    r.pause = function (stopZ) {
+      r.state = 'paused';
+      r.stopZ = typeof stopZ === 'number' ? stopZ : null;
+      r.boostT = 0;
+      if (r.stopZ !== null) brake = r.speed * r.speed / (2 * Math.max(200, r.stopZ - r.carZ()));
+    };
     r.resume = function () {
       if (r.state === 'paused') r.state = 'running';
       r.stopScene = null;
+      r.stopZ = null;
     };
     r.confetti = function () {
       const w = canvas ? canvas.width : 800;
@@ -196,13 +261,47 @@
         });
       }
     };
+    // Поки ми стоїмо перед сценою, двоє сусідів чекають обабіч, а хто встиг проїхати — їде далі.
+    function queueOpponent(o, slot, dt) {
+      // Перед ремонтом сусіди стають позаду нас, щоб не затуляти конуси, які треба рахувати;
+      // хто вже не встигає там загальмувати — проїжджає, поки дорогу не перекрили.
+      const cones = r.stopScene && r.stopScene.type === 'roadwork';
+      const spots = cones ? [-1500, -1600, -1700] : [330, 420, -1500]; // -1500 — уже за камерою
+      const ahead = cones ? o.z + o.speed * o.speed / (8 * ACCEL) > r.stopZ - 200 : o.z > r.stopZ + road.STOP_GAP - 500;
+      const goal = ahead ? race.MAX_SPEED * 0.9
+        : utils.clamp((r.stopZ + spots[slot] - o.z) * 2, 0, race.MAX_SPEED);
+      o.speed += utils.clamp(goal - o.speed, -4 * ACCEL * dt, 2 * ACCEL * dt);
+      o.z += o.speed * dt;
+      const lane = ahead ? o.home : [-0.72, 0.72, 0][slot];
+      const step = utils.clamp(lane - o.lane, -1.4 * dt, 1.4 * dt);
+      o.lane += step;
+      o.steer += (utils.clamp(step / Math.max(dt, 1e-6) / 1.4, -1, 1) - o.steer) * Math.min(1, dt * 5);
+    }
+
+    function updateEscort(dt) {
+      const e = r.escort;
+      if (!e) return;
+      e.t += dt;
+      // П'ять секунд веде нас, потім мчить уперед за обрій.
+      const goal = e.t < 5 ? utils.clamp((r.carZ() + 1700 - e.z) * 2 + r.speed, 0, race.MAX_SPEED * 1.25) : race.MAX_SPEED * 1.6;
+      e.speed += utils.clamp(goal - e.speed, -3 * ACCEL * dt, 3 * ACCEL * dt);
+      e.z += e.speed * dt;
+      const lane = e.t < 5 ? 0.35 * Math.sin(e.t * 1.6) : 0.5;
+      const step = utils.clamp(lane - e.lane, -0.8 * dt, 0.8 * dt);
+      e.lane += step;
+      e.x = e.lane;
+      e.steer += (utils.clamp(step / Math.max(dt, 1e-6) / 0.8, -1, 1) - e.steer) * Math.min(1, dt * 5);
+      if (e.z > r.playerZ + road.DRAW_DIST * road.SEG_LEN || e.t > 15 || e.z > (r.segments.length - 3) * road.SEG_LEN) r.escort = null;
+    }
+
     function updateOpponents(dt) {
       const carZ = r.carZ();
       const left = r.length - carZ;
       bumpT = Math.max(0, bumpT - dt);
       for (let i = 0; i < r.opponents.length; i++) {
         const o = r.opponents[i];
-        if (r.state !== 'paused') {
+        if (r.state === 'paused' && r.stopZ !== null) queueOpponent(o, i % 3, dt);
+        else if (r.state !== 'paused') {
           // Суперники то виїжджають уперед, то відстають — є кого обганяти.
           // Перед фінішем пропускають дитину вперед: перемога завжди її.
           const want = left < 0.1 * r.length ? -6000 : 500 + 800 * i + 1700 * Math.sin(t * 0.22 + 1);
@@ -235,12 +334,17 @@
     r.update = function (dt) {
       t += dt;
       if (r.stopScene) r.stopScene.t += dt;
+      r.scenes.forEach(function (s) { if (s.open !== null) s.open += dt; });
       r.boostT = Math.max(0, r.boostT - dt);
       if (r.state === 'running') {
         const boosting = r.boostT > 0;
         const max = race.MAX_SPEED * (boosting ? race.BOOST : r.speedCap);
         if (r.speed < max) r.speed = Math.min(max, r.speed + ACCEL * (boosting ? 3 : 1) * dt);
         else r.speed = Math.max(max, r.speed - ACCEL * dt);
+      } else if (r.stopZ !== null) {
+        // Рівномірне гальмування рівно до сцени.
+        const left = r.stopZ - r.carZ();
+        r.speed = left <= 1 ? 0 : Math.min(r.speed, Math.max(60, Math.sqrt(2 * brake * left)));
       } else {
         // На зупинці гальмуємо швидко, після фінішу плавно котимось далі під аркою.
         r.speed = Math.max(0, r.speed - ACCEL * (r.state === 'finished' ? 0.8 : 3) * dt);
@@ -257,6 +361,8 @@
           if (keyRight) move += 1.8 * dt;
         }
       }
+      // Чекаємо посередині дороги, щоб усю сцену було видно.
+      if (r.stopZ !== null) move = utils.clamp(-r.playerX, -0.9 * dt, 0.9 * dt) * Math.min(1, r.speed / 400);
       const before = r.playerX;
       r.playerX += move;
       // Дуже м'яке знесення в повороті: його видно, але маленьку дитину не викидає з дороги.
@@ -271,6 +377,7 @@
       bgShift += seg.curve * ratio * dt * 60;
 
       r.playerZ = Math.min(r.playerZ + r.speed * dt, (r.segments.length - 4) * road.SEG_LEN - road.CAR_DZ);
+      if (r.stopZ !== null) r.playerZ = Math.min(r.playerZ, Math.max(r.stopZ - road.CAR_DZ, r.playerZ - r.speed * dt));
 
       const cur = road.findSegment(r.segments, r.carZ());
       for (let i = 0; i < cur.sprites.length; i++) {
@@ -291,6 +398,7 @@
       }
 
       updateOpponents(dt);
+      updateEscort(dt);
 
       const alive = [];
       for (let i = 0; i < particles.length; i++) {
@@ -434,7 +542,30 @@
       return utils.lerp(0.27, 0.185, utils.clamp(W / H - 0.6, 0, 1));
     }
 
+    function drawScene(scene, seg, W, H) {
+      const camY = seg.p1.camera.y;
+      const camZ = seg.p1.camera.z;
+      const roadX = seg.p1.screen.x - W / 2;
+      function near(dz) { // та сама точка дороги, але на dz ближче до камери
+        const z = Math.max(150, camZ - dz);
+        const k = road.camDepth / z;
+        return { x: W / 2 + roadX * camZ / z, y: H / 2 - k * camY * H / 2, half: k * road.ROAD_WIDTH * W / 2,
+          u: Math.min(W, H) * 0.5 * VIEW / z };
+      }
+      const g = near(0);
+      g.near = near;
+      g.fade = utils.clamp((camZ - 500) / 400, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = g.fade;
+      if (scene.type === 'train') { ctx.globalAlpha = 1; drawTrainScene(ctx, W, g, scene, t); }
+      else if (g.fade <= 0) { ctx.restore(); return; }
+      else if (scene.type === 'police') drawPoliceScene(ctx, W, g, scene, t, g.half * carScale(W, H) * 1.25);
+      else drawRoadworkScene(ctx, W, g, scene, t);
+      ctx.restore();
+    }
+
     function drawRoadSprite(sp, seg, W, H) {
+      if (sp.type === 'scene') { drawScene(sp.scene, seg, W, H); return; }
       const s = seg.p1.screen;
       const x = s.x + s.w * sp.offset;
       const near = seg.p1.camera.z;
@@ -483,7 +614,7 @@
       const bearing = Math.atan2((x - W / 2) / (a.scale * W / 2), dz);
       const heading = Math.atan(seg.bend / road.SEG_LEN);
       sprites.drawCar(ctx, x, utils.lerp(a.y, b.y, k), half * carScale(W, H), o.carDef, {
-        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, brake: r.state === 'paused', t: t
+        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, brake: r.state === 'paused' && o !== r.escort, t: t
       });
     }
 
@@ -581,16 +712,19 @@
 
       // Предмети від дальніх до ближніх; машина гравця — на своєму місці в цьому порядку.
       const carSeg = Math.floor(r.carZ() / road.SEG_LEN);
-      const rivals = r.opponents.slice().sort(function (a, b) { return b.z - a.z; });
+      const rivals = r.opponents.concat(r.escort || []).sort(function (a, b) { return b.z - a.z; });
       for (let n = road.DRAW_DIST - 1; n >= 1; n--) {
         const segIdx = baseSeg.index + n;
         if (segIdx >= r.segments.length) continue;
         const seg = r.segments[segIdx];
         const mine = rivals.filter(function (o) { return Math.floor(o.z / road.SEG_LEN) === segIdx; });
         if (seg.clip > 0 && seg.p1.camera.z > 250 && (seg.sprites.length || mine.length)) {
+          const scene = seg.sprites.filter(function (s) { return s.type === 'scene'; })[0];
           ctx.save();
           ctx.beginPath();
-          ctx.rect(0, 0, W, seg.clip); // ховаємо те, що за ближчим пагорбом
+          // Ховаємо те, що за ближчим пагорбом. Шлагбаум і конуси стоять трохи ближче
+          // за свій сегмент, тож сцену на видноті не обрізаємо.
+          ctx.rect(0, 0, W, scene && seg.p1.screen.y <= seg.clip + 2 ? H : seg.clip);
           ctx.clip();
           for (let i = 0; i < seg.sprites.length; i++) drawRoadSprite(seg.sprites[i], seg, W, H);
           for (let i = 0; i < mine.length; i++) drawOpponent(mine[i], seg, W, H);
@@ -608,11 +742,6 @@
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
       }
       ctx.globalAlpha = 1;
-
-      if (r.stopScene) {
-        const ahead = r.segments[Math.min(baseSeg.index + 24, r.segments.length - 1)].p1.screen.y;
-        drawStopScene(ctx, W, H, r.stopScene, utils.clamp(ahead || 0, H * 0.4, H * 0.52));
-      }
     };
 
     return r;

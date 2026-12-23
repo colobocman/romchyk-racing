@@ -65,6 +65,7 @@
   // Камера їде позаду машини гравця: її висоту рахуємо від дороги ПІД МАШИНОЮ,
   // тож машина завжди стоїть на тому самому місці екрана, навіть на схилі.
   road.CAR_DZ = 900;
+  road.STOP_GAP = 1400; // за скільки до сцени зупинки стає машина
   road.camY = function (segments, camZ) {
     return road.yAt(segments, camZ + road.CAR_DZ) + road.CAM_HEIGHT;
   };

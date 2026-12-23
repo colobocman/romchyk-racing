@@ -1,12 +1,15 @@
 (function (root) {
   'use strict';
+  const music = (typeof require !== 'undefined') ? require('./music.js') : root.music;
   const audio = {};
 
   let ctx = null;
   let muted = false;
-  let engineOsc = null;
-  let engineFilter = null;
-  let engineGain = null;
+  let musicOn = true;
+  let tuneId = null;      // яка мелодія має грати зараз (null — ніяка)
+  let bed = null;         // музика, двигун, сирена й потяг: стихають, коли говорить голос
+  let engine = null;
+  let scenes = [];        // довгі звуки зупинок, які треба обірвати при виході з гонки
 
   function audioCtxClass() {
     if (typeof window === 'undefined') return null;
@@ -19,17 +22,62 @@
       if (AC) {
         try { ctx = new AC(); } catch (e) { ctx = null; }
       }
+      if (ctx) {
+        bed = ctx.createGain();
+        bed.connect(ctx.destination);
+      }
+      // iPhone: без цього Web Audio мовчить, коли збоку увімкнено беззвучний режим.
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    audio.wake();
+  };
+
+  // Після дзвінка чи блокування iPhone лишає звук у стані 'interrupted', і повернути
+  // його можна лише з дотику. Тому гра викликає wake() на кожен дотик.
+  audio.wake = function () {
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const p = ctx.resume();
+    if (p && p.catch) p.catch(function () {});
   };
 
   audio.setMuted = function (on) {
     muted = !!on;
-    if (muted) stopVoice();
-    if (engineGain && ctx) {
-      engineGain.gain.setTargetAtTime(muted ? 0 : 0.05, ctx.currentTime, 0.05);
-    }
+    if (muted) { stopVoice(); stopScenes(); }
+    if (engine) engine.out.gain.setTargetAtTime(muted ? 0 : ENGINE_VOL, ctx.currentTime, 0.05);
+    syncMusic();
   };
+
+  audio.setMusic = function (on) {
+    musicOn = !!on;
+    syncMusic();
+  };
+
+  audio.isMusicOn = function () {
+    return musicOn;
+  };
+
+  // Мелодія траси; null — тиша.
+  audio.playMusic = function (id) {
+    tuneId = id || null;
+    syncMusic();
+  };
+
+  let playing = null;
+  function syncMusic() {
+    const want = ctx && !muted && musicOn ? tuneId : null;
+    if (want === playing) return;
+    playing = want;
+    if (want) music.start(ctx, bed, want); else music.stop();
+  }
+
+  // Поки говорить голос, музика й двигун тихіші, щоб дитина розчула слова.
+  function duck(from, to) {
+    if (!bed) return;
+    bed.gain.cancelScheduledValues(ctx.currentTime);
+    bed.gain.setTargetAtTime(0.28, from, 0.06);
+    bed.gain.setTargetAtTime(1, to, 0.25);
+  }
 
   audio.isMuted = function () {
     return muted;
@@ -48,12 +96,13 @@
     gain.gain.exponentialRampToValueAtTime(opts.vol || 0.15, t0 + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.dur);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(opts.out || ctx.destination);
     osc.start(t0);
     osc.stop(t0 + opts.dur + 0.05);
+    return osc;
   }
 
-  function noiseBurst(dur, vol) {
+  function noiseBurst(dur, vol, at, out) {
     const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -63,13 +112,47 @@
     src.buffer = buf;
     gain.gain.value = vol;
     src.connect(gain);
-    gain.connect(ctx.destination);
-    src.start(ctx.currentTime);
+    gain.connect(out || ctx.destination);
+    src.start(ctx.currentTime + (at || 0));
+    return src;
   }
+
+  function stopScenes() {
+    scenes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    scenes = [];
+  }
+
+  // Довгі звуки зупинок і поліцейської машини: name, скільки секунд.
+  audio.scene = function (name, dur) {
+    if (muted || !ctx) return;
+    audio.wake();
+    const add = function (n) { scenes.push(n); };
+    if (name === 'crossing') {        // дзвінок переїзду й стукіт коліс
+      for (let t = 0; t < Math.min(dur, 2.6); t += 0.42) {
+        add(tone({ from: 1046, dur: 0.3, vol: 0.09, at: t, out: bed }));
+        add(tone({ from: 1318, dur: 0.22, vol: 0.05, at: t + 0.02, out: bed }));
+      }
+      for (let t = 1.4; t < dur; t += 0.48) {
+        add(noiseBurst(0.07, 0.22, t, bed));
+        add(noiseBurst(0.09, 0.16, t + 0.13, bed));
+        add(tone({ from: 95, to: 60, dur: 0.12, type: 'triangle', vol: 0.22, at: t, out: bed }));
+      }
+    } else if (name === 'siren') {    // м'яка «віу-віу», а не справжнє завивання
+      for (let t = 0; t < dur; t += 0.7) {
+        const k = 1 - 0.75 * t / dur; // машина від'їжджає — сирена стихає
+        add(tone({ from: 620, to: 930, dur: 0.35, type: 'triangle', vol: 0.11 * k, at: t, out: bed }));
+        add(tone({ from: 930, to: 620, dur: 0.35, type: 'triangle', vol: 0.11 * k, at: t + 0.35, out: bed }));
+      }
+    } else if (name === 'digger') {   // пихкання екскаватора
+      for (let t = 0; t < dur; t += 0.16) {
+        add(tone({ from: 82, to: 58, dur: 0.12, type: 'sawtooth', vol: 0.06, at: t, out: bed }));
+      }
+    }
+  };
 
   audio.sfx = function (name) {
     if (muted || !ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
+    audio.wake();
     if (name === 'honk') {
       tone({ from: 370, dur: 0.12, type: 'square', vol: 0.12 });
       tone({ from: 370, dur: 0.18, type: 'square', vol: 0.12, at: 0.16 });
@@ -79,8 +162,11 @@
     } else if (name === 'wrong') {
       tone({ from: 330, to: 240, dur: 0.35, vol: 0.1 });
     } else if (name === 'train') {
-      tone({ from: 311, dur: 0.5, type: 'sawtooth', vol: 0.08 });
-      tone({ from: 370, dur: 0.5, type: 'sawtooth', vol: 0.08 });
+      [[0, 0.35], [0.45, 0.9]].forEach(function (h) { // гудок паровоза: «ту-туу!»
+        [311, 370, 466].forEach(function (f) {
+          tone({ from: f, to: f * 0.98, dur: h[1], type: 'sawtooth', vol: 0.055, at: h[0] });
+        });
+      });
     } else if (name === 'whistle') {
       tone({ from: 1200, to: 1600, dur: 0.15, vol: 0.12 });
       tone({ from: 1600, to: 1200, dur: 0.2, vol: 0.12, at: 0.18 });
@@ -96,6 +182,8 @@
       tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });
     } else if (name === 'pop') {
       tone({ from: 400, to: 900, dur: 0.08, vol: 0.15 });
+    } else if (name === 'cone') {
+      tone({ from: 520, to: 300, dur: 0.1, type: 'triangle', vol: 0.14 });
     } else if (name === 'click') {
       tone({ from: 600, dur: 0.05, type: 'square', vol: 0.08 });
     } else if (name === 'crash') {
@@ -104,49 +192,56 @@
     }
   };
 
+  // Двигун: дві трохи розстроєні пилки й низький бас крізь фільтр.
+  const ENGINE_VOL = 0.045;
+
   audio.startEngine = function () {
-    if (!ctx || engineOsc) return;
-    engineOsc = ctx.createOscillator();
-    engineFilter = ctx.createBiquadFilter();
-    engineGain = ctx.createGain();
-    engineOsc.type = 'sawtooth';
-    engineOsc.frequency.value = 50;
-    engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 300;
-    engineGain.gain.value = muted ? 0 : 0.05;
-    engineOsc.connect(engineFilter);
-    engineFilter.connect(engineGain);
-    engineGain.connect(ctx.destination);
-    engineOsc.start();
+    if (!ctx || engine) return;
+    const filter = ctx.createBiquadFilter();
+    const out = ctx.createGain();
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+    filter.Q.value = 3;
+    out.gain.value = muted ? 0 : ENGINE_VOL;
+    const oscs = [['sawtooth', 1, 1], ['sawtooth', 1.012, 0.8], ['triangle', 0.5, 1.6]].map(function (d) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = d[0];
+      osc.frequency.value = 48 * d[1];
+      g.gain.value = d[2] * 0.6;
+      osc.connect(g);
+      g.connect(filter);
+      osc.start();
+      return { osc: osc, k: d[1] };
+    });
+    filter.connect(out);
+    out.connect(bed);
+    engine = { oscs: oscs, filter: filter, out: out };
   };
 
+  // speedRatio: 1 — повний хід, більше — турбо. Оберти ростуть «передачами», як у справжньої машини.
   audio.engine = function (speedRatio) {
-    if (!ctx || !engineOsc) return;
-    let r = speedRatio || 0;
-    if (r < 0) r = 0;
-    if (r > 1) r = 1;
-    engineOsc.frequency.setTargetAtTime(50 + 70 * r, ctx.currentTime, 0.1);
-    engineFilter.frequency.setTargetAtTime(300 + 500 * r, ctx.currentTime, 0.1);
+    if (!ctx || !engine) return;
+    const r = Math.max(0, Math.min(1.4, speedRatio || 0));
+    const gear = r < 0.3 ? r / 0.3 : r < 0.65 ? 0.45 + (r - 0.3) / 0.35 * 0.55 : 0.6 + (r - 0.65) / 0.35 * 0.4;
+    const f = 48 + 62 * gear;
+    engine.oscs.forEach(function (o) { o.osc.frequency.setTargetAtTime(f * o.k, ctx.currentTime, 0.09); });
+    engine.filter.frequency.setTargetAtTime(260 + 620 * r, ctx.currentTime, 0.1);
   };
 
   audio.stopEngine = function () {
-    if (!engineOsc) return;
-    try {
-      engineOsc.stop();
-      engineOsc.disconnect();
-      engineFilter.disconnect();
-      engineGain.disconnect();
-    } catch (e) {}
-    engineOsc = null;
-    engineFilter = null;
-    engineGain = null;
+    stopScenes();
+    if (!engine) return;
+    engine.oscs.forEach(function (o) { try { o.osc.stop(); } catch (e) {} });
+    engine.out.disconnect();
+    engine = null;
   };
 
   // Згорнули гру чи заблокували телефон — двигун не має гудіти далі.
   audio.setHidden = function (hidden) {
     if (hidden) stopVoice();
     if (!ctx) return;
-    if (hidden) ctx.suspend(); else ctx.resume();
+    if (hidden) ctx.suspend(); else audio.wake();
   };
 
   // --- Голос: записані фрагменти з js/voice-data.js (робить tools/voice/build.py) ---
@@ -192,13 +287,34 @@
   function stopVoice() {
     voiceRun++;
     voiceEnd = 0;
+    if (waiting) { clearInterval(waiting); waiting = null; }
     voiceNodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
     voiceNodes = [];
   }
 
+  // Записи голосу вантажаться довше за гру. Останню фразу тримаємо, поки вони прийдуть,
+  // але не довше за VOICE_WAIT: потім вона вже не про те, що на екрані.
+  const VOICE_WAIT = 8000;
+  let waiting = null;
+
+  function speakWhenLoaded(text) {
+    stopVoice();
+    const until = Date.now() + VOICE_WAIT;
+    waiting = setInterval(function () {
+      if (root.voiceData) audio.speak(text); // speak сам зупинить це очікування
+      else if (Date.now() > until) { clearInterval(waiting); waiting = null; }
+    }, 200);
+  }
+
+  // Чи голос зараз щось каже (або ось-ось скаже).
+  audio.isSpeaking = function () {
+    return !!ctx && voiceEnd > ctx.currentTime;
+  };
+
   // queue: договорити попередню фразу, а не перебивати її.
   audio.speak = function (text, queue) {
-    if (muted || !ctx || !root.voiceData) return;
+    if (muted || !ctx) return;
+    if (!root.voiceData) { speakWhenLoaded(text); return; }
     if (!queue) stopVoice();
     const run = voiceRun;
     const parts = audio.voiceParts(text);
@@ -224,6 +340,7 @@
         voiceNodes.push(src);
         t += buf.duration;
       });
+      duck(ctx.currentTime, t);
       voiceEnd = t + 0.1;
     }).catch(function () {});
   };

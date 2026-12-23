@@ -34,12 +34,45 @@
   // Кутова кнопка звуку — використовується на всіх екранах, щоб перемикач
   // 🔊/🔇 завжди був доступний (вимога специфікації).
   function buildMuteButton(className) {
-    const mute = el('button', className || 'btn btn-corner btn-mute', root.audio.isMuted() ? '🔇' : '🔊');
+    // Три стани по колу: 🔊 усе → 🔉 без музики → 🔇 тиша.
+    function icon() { return root.audio.isMuted() ? '🔇' : root.audio.isMusicOn() ? '🔊' : '🔉'; }
+    const mute = el('button', className || 'btn btn-corner btn-mute', icon());
     mute.addEventListener('click', function () {
       if (cb.onMuteToggle) cb.onMuteToggle();
-      mute.textContent = root.audio.isMuted() ? '🔇' : '🔊';
+      mute.textContent = icon();
     });
     return mute;
+  }
+
+  // Вихід із гонки — лише довгим натиском, щоб випадковий дотик її не обривав.
+  // Поки тримаєш, кнопку обводить коло; короткий дотик показує підказку для дорослих.
+  const HOLD_MS = 800;
+  function buildHoldButton(text, onHold) {
+    const b = el('button', 'btn btn-corner btn-home btn-hold', text);
+    b.title = 'Потримай, щоб вийти';
+    const tip = el('span', 'hold-tip', 'Потримай');
+    b.appendChild(tip);
+    let timer = null;
+    function start(e) {
+      if (e.type === 'keydown' && ((e.code !== 'Enter' && e.code !== 'Space') || e.repeat)) return;
+      if (timer !== null) return;
+      b.classList.remove('tip');
+      b.classList.add('holding');
+      timer = setTimeout(function () { timer = null; b.classList.remove('holding'); onHold(); }, HOLD_MS);
+    }
+    function stop() {
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+      b.classList.remove('holding');
+      void b.offsetWidth;
+      b.classList.add('tip');
+    }
+    b.addEventListener('pointerdown', start);
+    b.addEventListener('keydown', start);
+    ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach(function (n) { b.addEventListener(n, stop); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    return b;
   }
 
   // Спільний декор екранів: сонце, хмаринки та смуга дороги з машинками унизу.
@@ -95,8 +128,7 @@
     hud = el('div', 'hud');
     hudStars = el('div', 'hud-stars', '⭐ 0');
     const mute = buildMuteButton();
-    const home = el('button', 'btn btn-corner btn-home', '🏠');
-    home.addEventListener('click', function () {
+    const home = buildHoldButton('🏠', function () {
       root.audio.sfx('click');
       if (cb.onHome) cb.onHome();
     });
@@ -162,7 +194,7 @@
     taskEl = el('div', 'task task-' + task.kind);
     const box = el('div', 'task-box');
     box.appendChild(el('div', 'task-prompt', task.prompt));
-    if (task.visual) box.appendChild(buildVisual(task.visual));
+    if (task.visual && !task.onScene) box.appendChild(buildVisual(task.visual));
     const row = el('div', 'task-options');
     taskButtons = [];
     task.options.forEach(function (opt, i) {
@@ -245,6 +277,15 @@
     b.classList.remove('shake');
     void b.offsetWidth;
     b.classList.add('shake');
+  };
+
+  // Підстрибує той вагончик у картці, який гра зараз рахує вголос.
+  screens.countVisual = function (index) {
+    const items = taskEl ? taskEl.querySelectorAll('.task-emoji') : [];
+    if (!items[index]) return;
+    items[index].classList.remove('hop');
+    void items[index].offsetWidth;
+    items[index].classList.add('hop');
   };
 
   screens.markCorrect = function (index) {

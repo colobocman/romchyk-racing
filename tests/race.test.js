@@ -218,4 +218,72 @@ tracks.TRACKS.forEach(function (trackDef) {
   check(trackDef.name + ': є кого обганяти', overtakes >= 3);
 });
 
+// Зупинка: з будь-якої швидкості машина м'яко стає рівно перед сценою.
+[0.8, 1, race.BOOST].forEach(function (k) {
+  const rs2 = makeRace(false, [['straight', 200]]);
+  for (let i = 0; i < 60; i++) rs2.update(0.05);
+  rs2.speed = k * race.MAX_SPEED;
+  rs2.playerX = 1;
+  const stopZ = rs2.carZ() + rs2.brakeDistance();
+  rs2.pause(stopZ);
+  rs2.stopScene = { type: 'train', t: 0 };
+  let sec = 0, worst = 0, prev = rs2.speed;
+  while (rs2.speed > 0 && sec < 10) { rs2.update(1 / 60); sec += 1 / 60; worst = Math.max(worst, prev - rs2.speed); prev = rs2.speed; }
+  check('зупинка x' + k + ': рівно перед сценою (' + (rs2.carZ() - stopZ).toFixed(1) + ')', Math.abs(rs2.carZ() - stopZ) < 5);
+  check('зупинка x' + k + ': за ' + sec.toFixed(1) + ' с і без ривка', sec < 3 && worst < race.MAX_SPEED * 0.06);
+  for (let i = 0; i < 200; i++) rs2.update(1 / 60);
+  check('зупинка x' + k + ': стоїть на місці', Math.abs(rs2.carZ() - stopZ) < 5);
+  check('зупинка x' + k + ': суперники не заїхали в сцену', rs2.opponents.every(function (o) {
+    return o.z < stopZ + road.STOP_GAP - 400 || o.z > stopZ + road.STOP_GAP;
+  }));
+  rs2.resume();
+  rs2.update(0.5);
+  check('зупинка x' + k + ': після відповіді їде далі', rs2.speed > 0 && rs2.stopZ === null);
+});
+
+// Перед конусами ніхто не стоїть, хоч би де були суперники, коли ми почали гальмувати.
+for (let off = -2000; off <= 3000; off += 250) {
+  const rc = makeRace(false, [['straight', 200]]);
+  for (let i = 0; i < 60; i++) rc.update(0.05);
+  rc.speed = race.MAX_SPEED;
+  const stopZ = rc.carZ() + rc.brakeDistance();
+  rc.opponents.forEach(function (o, i) { o.z = rc.carZ() + off + i * 80; o.speed = 2300; });
+  rc.pause(stopZ);
+  rc.stopScene = { type: 'roadwork', t: 0 };
+  for (let i = 0; i < 100; i++) rc.update(1 / 60); // 1,67 с — саме падає перший конус
+  check('ремонт, суперники на ' + off + ': конуси нічим не затулені', rc.opponents.every(function (o) {
+    return o.z < stopZ || o.z > stopZ + road.STOP_GAP;
+  }));
+}
+
+// Потяг: кожен вагон опиняється посередині дороги саме тоді, коли гра називає його число.
+for (let n = 1; n <= 10; n++) {
+  const tm = events.sceneTiming('train', n);
+  const sc = { t: 0, lead: tm.lead, step: tm.step, count: n };
+  let ok = true;
+  for (let i = 0; i <= n; i++) { sc.t = tm.lead + i * tm.step; if (Math.abs(race.trainPos(sc) + i) > 1e-6) ok = false; }
+  sc.t = 0.8;
+  check('потяг ' + n + ': вагони в такт лічбі, спершу за екраном', ok && race.trainPos(sc) > 2.7);
+  sc.t = tm.ask + 1.5;
+  check('потяг ' + n + ': встигає звільнити переїзд', race.trainPos(sc) + n + 0.5 < -1.6);
+}
+
+// Поліцейська машина їде попереду й зникає, а не їде з нами до фінішу.
+const re = makeRace(false, [['straight', 400]]);
+for (let i = 0; i < 60; i++) re.update(0.05);
+re.sendEscort(re.carZ() + 1400);
+let near = Infinity;
+for (let i = 0; i < 80; i++) { re.update(0.05); if (re.escort) near = Math.min(near, re.escort.z - re.carZ()); }
+check('супровід: тримається попереду (' + Math.round(near) + ')', re.escort !== null && near > 500);
+for (let i = 0; i < 300; i++) re.update(0.05);
+check('супровід: потім їде геть', re.escort === null);
+
+// На кожній справжній трасі сцену видно з місця зупинки.
+tracks.TRACKS.forEach(function (def) {
+  const b = road.buildTrack(def);
+  events.plan(b.length, {}).filter(function (e) { return e.type !== 'gate'; }).forEach(function (e) {
+    check(def.name + ': сцену на ' + e.z + ' не ховає пагорб', road.sightClear(b.segments, e.z - road.STOP_GAP - road.CAR_DZ, e.z, 0));
+  });
+});
+
 done();

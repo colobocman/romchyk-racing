@@ -1,4 +1,4 @@
-const CACHE = 'rg-v6';
+const CACHE = 'rg-v7';
 const FILES = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const FILES = [
   './assets/icon-180.png',
   './js/utils.js',
   './js/learning.js',
+  './js/music.js',
   './js/audio.js',
   './js/voice-data.js',
   './js/sprites.js',

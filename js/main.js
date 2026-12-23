@@ -12,12 +12,13 @@
 
   const PROGRESS_KEY = 'rg_progress';
   const MUTED_KEY = 'rg_muted';
+  const MUSIC_KEY = 'rg_music';
 
   let canvas = null;
   let progress = null;
   const chosen = { charDef: null, carDef: null, trackDef: null };
   let r = null;
-  let pointerDown = false;
+  let steerId = null; // який палець кермує; другий палець чи долоня кермо не збивають
   const keys = { left: false, right: false };
   let lastTime = 0;
   let finishTimer = null;
@@ -64,6 +65,7 @@
     },
     markWrong: function (index) { screens.markWrong(index); },
     markCorrect: function (index) { screens.markCorrect(index); },
+    countVisual: function (index) { screens.countVisual(index); },
     hideTask: function () { screens.hideTask(); },
     showPrompt: function (text, target) { screens.showPrompt(text, target); },
     showToast: function (text, good) { screens.showToast(text, good); },
@@ -128,17 +130,19 @@
     // Переносимо поточний стан керування у нову гонку (напр. дитина тримає стрілку
     // на екрані «Ще раз!»), інакше кермо мовчить до наступного натискання.
     r.setKeys(keys.left, keys.right);
-    pointerDown = false;
+    steerId = null;
     r.setPointerX(null);
     screens.showHUD();
     screens.updateHUD({ stars: progress.stars });
     audio.startEngine();
+    audio.playMusic(chosen.trackDef.id);
     countdown = isTestMode() ? 0 : COUNT_STEP * 4;
     countShown = '';
   }
 
   function stopRace() {
     audio.stopEngine();
+    audio.playMusic(null);
     screens.hideTask();
     screens.hidePrompt();
     screens.hideToast();
@@ -154,6 +158,7 @@
 
   function onRaceFinish() {
     audio.stopEngine();
+    audio.playMusic(null);
     audio.sfx('win');
     audio.speak('Фініш! Перемога!');
     screens.hidePrompt();
@@ -208,9 +213,12 @@
         showMenu();
       },
       onMuteToggle: function () {
-        const muted = !audio.isMuted();
-        audio.setMuted(muted);
-        storageSet(MUTED_KEY, muted ? '1' : '0');
+        // 🔊 усе → 🔉 без музики → 🔇 тиша → знову 🔊
+        const next = audio.isMuted() ? [false, true] : audio.isMusicOn() ? [false, false] : [true, false];
+        audio.setMusic(next[1]);
+        audio.setMuted(next[0]);
+        storageSet(MUTED_KEY, next[0] ? '1' : '0');
+        storageSet(MUSIC_KEY, next[1] ? '1' : '0');
       }
     });
   }
@@ -221,19 +229,21 @@
 
   function initInput() {
     canvas.addEventListener('pointerdown', function (e) {
-      pointerDown = true;
+      if (steerId !== null) return;
+      steerId = e.pointerId;
       if (r) r.setPointerX(pointerRatio(e));
     });
     window.addEventListener('pointermove', function (e) {
-      if (pointerDown && r) r.setPointerX(pointerRatio(e));
+      if (e.pointerId === steerId && r) r.setPointerX(pointerRatio(e));
     });
-    window.addEventListener('pointerup', function () {
-      pointerDown = false;
+    function release(e) {
+      if (e.type !== 'blur' && e.pointerId !== steerId) return;
+      steerId = null;
       if (r) r.setPointerX(null);
-    });
-    window.addEventListener('pointercancel', function () {
-      pointerDown = false;
-      if (r) r.setPointerX(null);
+    }
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (n) { window.addEventListener(n, release); });
+    ['pointerdown', 'pointerup', 'touchend', 'keydown'].forEach(function (n) {
+      window.addEventListener(n, function () { audio.wake(); }, true);
     });
     canvas.addEventListener('touchstart', function (e) {
       e.preventDefault();
@@ -288,6 +298,7 @@
     resize();
     window.addEventListener('resize', resize);
     progress = learning.deserialize(storageGet(PROGRESS_KEY));
+    audio.setMusic(storageGet(MUSIC_KEY) !== '0');
     audio.setMuted(storageGet(MUTED_KEY) === '1');
     initScreens();
     initInput();

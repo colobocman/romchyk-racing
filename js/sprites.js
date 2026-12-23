@@ -18,6 +18,10 @@
     { id: 'bolid',  label: 'Райдужний болід',      color: '#E53935', accent: '#FFF', shape: 'race', rainbow: true }
   ];
 
+  // Поліцейська машина із зупинки: гравець її не вибирає, вона супроводжує.
+  sprites.POLICE_CAR = { id: 'police', label: '', color: '#FFFFFF', accent: '#1565C0', shape: 'police' };
+  sprites.POLICE_DRIVER = { id: 'police', hair: '#1A237E', shirt: '#1565C0', skin: '#FFD8B5' };
+
   function clamp(v, min, max) {
     return v < min ? min : v > max ? max : v;
   }
@@ -269,6 +273,25 @@
         pen.box({ x: 0.3, y0: 0.4, y1: 0.46, z0: -0.4, z1: -0.28 }, '#6D4C41');                                          // спинки сидінь
       },
       lights: [0.22, 0.38, 0.27, 0.34, -0.75], plate: [0.2, 0.27, -0.77], exhaust: [0.28, 0.1, -0.77]
+    },
+    police: {
+      rear: -0.82, wx: 0.39, wr: -0.5, wf: 0.52, r: 0.175, rf: 0.175, t: 0.16,
+      body: function (pen, c, o) {
+        pen.box({ x: 0.43, y0: 0.13, y1: 0.42, z0: -0.8, z1: 0.84, tx: 0.03, tf: 0.1, tr: 0.04 }, c.color);
+        pen.flank(0.43, 0.22, 0.33, -0.76, 0.76, c.accent);
+        pen.back(-0.42, 0.42, 0.2, 0.25, -0.805, c.accent, 0.01);
+        pen.box({ x: 0.38, y0: 0.42, y1: 0.72, z0: -0.52, z1: 0.36, tx: 0.08, tf: 0.24, tr: 0.14 }, c.color);
+        pen.sideGlass([0.375, 0.46, -0.44, 0.26], [0.315, 0.68, -0.36, 0.1]);
+        pen.quad([-0.31, 0.46, -0.51], [0.31, 0.46, -0.51], [0.26, 0.68, -0.4], [-0.26, 0.68, -0.4], '#455A64', 0.03);
+        if (o.driver) drawDriver(pen, o.driver, 0.47, -0.52, o.steer, 0.62);
+        const on = Math.floor((o.t || 0) * 5) % 2 === 0; // мигалка на даху
+        pen.box({ x: 0.26, y0: 0.72, y1: 0.76, z0: -0.16, z1: -0.02 }, DARK);
+        [[-1, '#2979FF', on], [1, '#FF1744', !on]].forEach(function (l) {
+          if (l[2]) pen.ball(l[0] * 0.14, 0.81, -0.1, 0.2, l[0] < 0 ? 'rgba(41,121,255,0.35)' : 'rgba(255,23,68,0.35)');
+          pen.box({ x: 0.11, cx: l[0] * 0.14, y0: 0.75, y1: 0.85, z0: -0.15, z1: -0.03 }, l[2] ? l[1] : shade2(shade2(l[1])));
+        });
+      },
+      lights: [0.27, 0.4, 0.29, 0.37, -0.81], plate: [0.15, 0.2, -0.82], exhaust: [0.28, 0.1, -0.82]
     }
   };
 
@@ -323,7 +346,7 @@
     pen.wheel(-front, m.wf, m.rf, m.t, turn);
     pen.wheel(far, m.wr, m.r, m.t, 0);
     pen.wheel(front, m.wf, m.rf, m.t, turn);
-    m.body(pen, carDef, { driver: opts.driver, steer: steer, stripes: stripedBox });
+    m.body(pen, carDef, { driver: opts.driver, steer: steer, stripes: stripedBox, t: opts.t });
     pen.wheel(near, m.wr, m.r, m.t, 0);
 
     const L = m.lights;
@@ -437,51 +460,280 @@
   // Паровозик (збоку, їде ліворуч) і вагончик: x — лівий край, u — довжина.
   const WAGON_COLORS = ['#1E88E5', '#43A047', '#FB8C00', '#8E24AA', '#00ACC1', '#D81B60', '#FDD835', '#5E35B1', '#7CB342', '#F4511E'];
 
-  function trainWheels(ctx, x, y, u, n) {
+  const FACES = [['#FFD8B5', '#5D4037'], ['#FFE0BD', '#FBC02D'], ['#F1C27D', '#212121'], ['#FFD8B5', '#D84315']];
+
+  // roll — кут обертання коліс.
+  function trainWheels(ctx, x, y, u, n, roll) {
     for (let i = 0; i < n; i++) {
       const wx = x + u * (0.2 + 0.6 * i / (n - 1));
+      const wy = y - u * 0.11;
       ctx.fillStyle = '#263238';
-      ctx.beginPath(); ctx.arc(wx, y - u * 0.1, u * 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#CFD8DC';
-      ctx.beginPath(); ctx.arc(wx, y - u * 0.1, u * 0.04, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(wx, wy, u * 0.11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#B0BEC5';
+      ctx.beginPath(); ctx.arc(wx, wy, u * 0.075, 0, Math.PI * 2); ctx.fill();
+      if (u > 60) { // спиці — видно, що колеса крутяться
+        ctx.strokeStyle = '#455A64';
+        ctx.lineWidth = u * 0.018;
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+          const a = (roll || 0) + k * Math.PI / 3;
+          ctx.moveTo(wx - Math.cos(a) * u * 0.075, wy - Math.sin(a) * u * 0.075);
+          ctx.lineTo(wx + Math.cos(a) * u * 0.075, wy + Math.sin(a) * u * 0.075);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ECEFF1';
+      ctx.beginPath(); ctx.arc(wx, wy, u * 0.028, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  sprites.drawLoco = function (ctx, x, y, u, t) {
-    for (let i = 0; i < 3; i++) { // дим
-      const k = ((t || 0) * 0.7 + i / 3) % 1;
-      ctx.fillStyle = 'rgba(255,255,255,' + (0.75 * (1 - k)).toFixed(2) + ')';
+  // Стінка з дахом: камера дивиться трохи згори, тож верх видно світлою смугою.
+  function trainBody(ctx, x, y, w, h, color, r, lid) {
+    ctx.fillStyle = shade(color, 0.35);
+    ctx.beginPath();
+    ctx.moveTo(x, y + r); ctx.lineTo(x + lid, y - lid); ctx.lineTo(x + w - lid, y - lid); ctx.lineTo(x + w, y + r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = color;
+    roundedRect(ctx, x, y, w, h, r);
+    ctx.fill();
+    ctx.fillStyle = shade(color, -0.22);
+    ctx.fillRect(x + r * 0.4, y + h * 0.82, w - r * 0.8, h * 0.13);
+  }
+
+  sprites.drawLoco = function (ctx, x, y, u, t, roll) {
+    for (let i = 0; i < 4; i++) { // дим
+      const k = ((t || 0) * 0.7 + i / 4) % 1;
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.8 * (1 - k)).toFixed(2) + ')';
       ctx.beginPath();
-      ctx.arc(x + u * (0.22 + 0.35 * k), y - u * (0.85 + 0.5 * k), u * (0.07 + 0.12 * k), 0, Math.PI * 2);
+      ctx.arc(x + u * (0.24 + 0.5 * k), y - u * (0.92 + 0.5 * k), u * (0.07 + 0.14 * k), 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#37474F';
-    ctx.fillRect(x + u * 0.15, y - u * 0.82, u * 0.13, u * 0.25);
-    ctx.fillStyle = '#E53935';
-    roundedRect(ctx, x + u * 0.04, y - u * 0.58, u * 0.62, u * 0.42, u * 0.1);
+    ctx.fillStyle = '#37474F'; // решітка спереду й рама
+    ctx.beginPath();
+    ctx.moveTo(x - u * 0.05, y - u * 0.03); ctx.lineTo(x + u * 0.12, y - u * 0.24); ctx.lineTo(x + u * 0.12, y - u * 0.03);
     ctx.fill();
-    roundedRect(ctx, x + u * 0.56, y - u * 0.82, u * 0.4, u * 0.66, u * 0.05);
-    ctx.fill();
+    ctx.fillRect(x + u * 0.08, y - u * 0.22, u * 0.9, u * 0.07);
+    ctx.fillStyle = '#263238'; // труба
+    ctx.fillRect(x + u * 0.18, y - u * 0.84, u * 0.11, u * 0.26);
+    ctx.fillStyle = '#FDD835';
+    ctx.fillRect(x + u * 0.145, y - u * 0.88, u * 0.18, u * 0.06);
+    trainBody(ctx, x + u * 0.04, y - u * 0.6, u * 0.6, u * 0.4, '#E53935', u * 0.09, u * 0.04);
+    ctx.fillStyle = '#FDD835'; // обручі котла й купол
+    ctx.fillRect(x + u * 0.36, y - u * 0.62, u * 0.03, u * 0.42);
+    ctx.fillRect(x + u * 0.5, y - u * 0.62, u * 0.03, u * 0.42);
+    ctx.beginPath(); ctx.arc(x + u * 0.44, y - u * 0.62, u * 0.065, Math.PI, Math.PI * 2); ctx.fill();
+    trainBody(ctx, x + u * 0.58, y - u * 0.84, u * 0.39, u * 0.64, '#C62828', u * 0.05, u * 0.05);
     ctx.fillStyle = '#B3E5FC';
-    roundedRect(ctx, x + u * 0.64, y - u * 0.74, u * 0.24, u * 0.22, u * 0.03);
+    roundedRect(ctx, x + u * 0.65, y - u * 0.75, u * 0.25, u * 0.24, u * 0.03);
     ctx.fill();
-    ctx.fillStyle = '#FFEB3B';
-    ctx.beginPath(); ctx.arc(x + u * 0.07, y - u * 0.42, u * 0.06, 0, Math.PI * 2); ctx.fill();
-    trainWheels(ctx, x, y, u, 3);
+    if (u > 60) { // машиніст махає рукою
+      face(ctx, x + u * 0.79, y - u * 0.6, u * 0.075, FACES[2], '#1565C0');
+      ctx.strokeStyle = FACES[2][0];
+      ctx.lineWidth = u * 0.03;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + u * 0.7, y - u * 0.52);
+      ctx.lineTo(x + u * (0.63 + 0.03 * Math.sin((t || 0) * 9)), y - u * 0.66);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,241,118,0.35)'; // фара
+    ctx.beginPath(); ctx.arc(x + u * 0.05, y - u * 0.44, u * 0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFF176';
+    ctx.beginPath(); ctx.arc(x + u * 0.06, y - u * 0.44, u * 0.06, 0, Math.PI * 2); ctx.fill();
+    trainWheels(ctx, x, y, u, 3, roll);
+    if (u > 60) { // шатун
+      const a = roll || 0;
+      const dx = Math.cos(a) * u * 0.05;
+      const dy = Math.sin(a) * u * 0.05;
+      ctx.strokeStyle = '#ECEFF1';
+      ctx.lineWidth = u * 0.03;
+      ctx.beginPath();
+      ctx.moveTo(x + u * 0.2 + dx, y - u * 0.11 + dy);
+      ctx.lineTo(x + u * 0.8 + dx, y - u * 0.11 + dy);
+      ctx.stroke();
+    }
   };
 
-  sprites.drawWagon = function (ctx, x, y, u, i) {
+  function face(ctx, x, y, r, f, cap) {
+    ctx.fillStyle = f[0];
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = cap || f[1];
+    ctx.beginPath(); ctx.arc(x, y - r * 0.18, r * 1.03, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#263238';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.35, y + r * 0.1, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.35, y + r * 0.1, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#263238';
+    ctx.lineWidth = r * 0.13;
+    ctx.beginPath(); ctx.arc(x, y + r * 0.25, r * 0.38, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  }
+
+  sprites.drawWagon = function (ctx, x, y, u, i, roll) {
     ctx.fillStyle = '#37474F';
     ctx.fillRect(x - u * 0.08, y - u * 0.24, u * 0.16, u * 0.05);
-    ctx.fillStyle = WAGON_COLORS[i % WAGON_COLORS.length];
-    roundedRect(ctx, x + u * 0.05, y - u * 0.68, u * 0.9, u * 0.52, u * 0.07);
-    ctx.fill();
-    ctx.fillStyle = '#E1F5FE';
+    trainBody(ctx, x + u * 0.05, y - u * 0.7, u * 0.9, u * 0.54, WAGON_COLORS[i % WAGON_COLORS.length], u * 0.07, u * 0.05);
     for (let k = 0; k < 2; k++) {
-      roundedRect(ctx, x + u * (0.16 + 0.38 * k), y - u * 0.58, u * 0.3, u * 0.22, u * 0.03);
+      const wx = x + u * (0.15 + 0.39 * k);
+      ctx.fillStyle = '#E1F5FE';
+      roundedRect(ctx, wx, y - u * 0.62, u * 0.31, u * 0.27, u * 0.03);
       ctx.fill();
+      if (u > 60) face(ctx, wx + u * 0.155, y - u * 0.45, u * 0.085, FACES[(i * 2 + k) % FACES.length]);
     }
-    trainWheels(ctx, x, y, u, 2);
+    trainWheels(ctx, x, y, u, 2, roll);
+  };
+
+  // Поліцейський на повен зріст. h — зріст у px; text — що на його табличці
+  // (шукана буква); wave (0..1) — табличку опущено, рука махає «проїжджай».
+  sprites.drawOfficer = function (ctx, x, y, h, text, wave, t) {
+    const skin = '#FFD8B5';
+    const blue = '#1565C0';
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1A237E'; // ноги
+    ctx.lineWidth = h * 0.09;
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.06, y - h * 0.32); ctx.lineTo(x - h * 0.07, y - h * 0.05);
+    ctx.moveTo(x + h * 0.06, y - h * 0.32); ctx.lineTo(x + h * 0.07, y - h * 0.05);
+    ctx.stroke();
+    ctx.fillStyle = blue; // куртка зі світловідбивною смугою
+    roundedRect(ctx, x - h * 0.14, y - h * 0.62, h * 0.28, h * 0.34, h * 0.06);
+    ctx.fill();
+    ctx.fillStyle = '#EEFF41';
+    ctx.fillRect(x - h * 0.14, y - h * 0.46, h * 0.28, h * 0.05);
+    ctx.strokeStyle = blue; // ліва рука — на поясі
+    ctx.lineWidth = h * 0.07;
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.13, y - h * 0.57); ctx.lineTo(x + h * 0.23, y - h * 0.46); ctx.lineTo(x + h * 0.13, y - h * 0.37);
+    ctx.stroke();
+    ctx.fillStyle = skin; // голова
+    ctx.beginPath(); ctx.arc(x, y - h * 0.75, h * 0.125, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1A237E'; // кашкет
+    ctx.beginPath(); ctx.ellipse(x, y - h * 0.87, h * 0.16, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(x - h * 0.115, y - h * 0.86, h * 0.23, h * 0.05);
+    ctx.fillStyle = '#FDD835';
+    ctx.beginPath(); ctx.arc(x, y - h * 0.865, h * 0.025, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#263238';
+    ctx.beginPath();
+    ctx.arc(x - h * 0.045, y - h * 0.76, h * 0.016, 0, Math.PI * 2);
+    ctx.arc(x + h * 0.045, y - h * 0.76, h * 0.016, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#263238';
+    ctx.lineWidth = h * 0.014;
+    ctx.beginPath(); ctx.arc(x, y - h * 0.725, h * 0.05, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke();
+    // Права рука: тримає велику табличку або махає.
+    const sx = x - h * 0.13;
+    const sy = y - h * 0.57;
+    const hx = wave ? x - h * 0.3 : x - h * 0.27;
+    const hy = wave ? y - h * (0.72 + 0.09 * Math.sin((t || 0) * 11)) : y - h * 0.52;
+    ctx.strokeStyle = blue;
+    ctx.lineWidth = h * 0.07;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    if (!wave && text) {
+      const w = h * 0.42;
+      ctx.fillStyle = '#8D6E63';
+      ctx.fillRect(hx - h * 0.018, hy - h * 0.12, h * 0.036, h * 0.24);
+      ctx.restore();
+      sprites.drawBoard(ctx, hx - h * 0.06, hy - h * 0.08, w, text);
+      ctx.save();
+    }
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.arc(hx, hy, h * 0.042, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  };
+
+  // Табличка з буквою — така сама, як над дорогою. x — центр, bottom — нижній край.
+  sprites.drawBoard = function (ctx, x, bottom, w, text) {
+    const h = w * 0.95;
+    ctx.save();
+    ctx.fillStyle = '#1565C0';
+    roundedRect(ctx, x - w / 2, bottom - h, w, h, w * 0.14);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    roundedRect(ctx, x - w * 0.42, bottom - h + w * 0.08, w * 0.84, h - w * 0.16, w * 0.08);
+    ctx.fill();
+    ctx.fillStyle = '#0D2B6B';
+    ctx.font = '900 ' + Math.max(8, Math.round(h * 0.72)) + 'px Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, bottom - h * 0.46);
+    ctx.restore();
+  };
+
+  // Екскаватор збоку, ківшем ліворуч. x — середина гусениць, u — довжина кузова.
+  // dig (0..1) — фаза руху ковша.
+  sprites.drawDigger = function (ctx, x, y, u, t, dig) {
+    const yellow = '#FBC02D';
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(x, y, u * 0.6, u * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#263238'; // гусениці
+    roundedRect(ctx, x - u * 0.45, y - u * 0.24, u * 0.9, u * 0.23, u * 0.11);
+    ctx.fill();
+    ctx.fillStyle = '#90A4AE';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.arc(x - u * 0.31 + u * 0.205 * i, y - u * 0.125, u * 0.062, 0, Math.PI * 2); ctx.fill();
+    }
+    const by = y - u * 0.24 + Math.sin((t || 0) * 30) * u * 0.006; // мотор трясе кузов
+    trainBody(ctx, x - u * 0.3, by - u * 0.36, u * 0.74, u * 0.34, yellow, u * 0.06, u * 0.05);
+    trainBody(ctx, x - u * 0.3, by - u * 0.72, u * 0.36, u * 0.5, yellow, u * 0.05, u * 0.05);
+    ctx.fillStyle = '#B3E5FC';
+    roundedRect(ctx, x - u * 0.25, by - u * 0.66, u * 0.26, u * 0.3, u * 0.03);
+    ctx.fill();
+    if (u > 60) face(ctx, x - u * 0.12, by - u * 0.47, u * 0.085, FACES[0], '#FF6D00');
+    ctx.fillStyle = '#37474F'; // вихлопна труба
+    ctx.fillRect(x + u * 0.3, by - u * 0.5, u * 0.05, u * 0.15);
+    const k = Math.sin((dig || 0) * Math.PI * 2);
+    const ax = x - u * 0.2, ay = by - u * 0.3;
+    const ex = x - u * 0.68, ey = by - u * (0.82 + 0.08 * k);
+    const hx = x - u * (0.98 + 0.05 * k), hy = by - u * (0.28 + 0.2 * k);
+    ctx.strokeStyle = '#F57F17'; // стріла
+    ctx.lineWidth = u * 0.11;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = yellow;
+    ctx.lineWidth = u * 0.07;
+    ctx.stroke();
+    ctx.fillStyle = '#546E7A'; // ківш
+    ctx.beginPath();
+    ctx.moveTo(hx - u * 0.13, hy - u * 0.03); ctx.lineTo(hx + u * 0.12, hy - u * 0.03);
+    ctx.lineTo(hx + u * 0.16, hy + u * 0.14); ctx.lineTo(hx - u * 0.02, hy + u * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // Трикутний знак «ремонт дороги». h — повна висота.
+  sprites.drawWorkSign = function (ctx, x, y, h) {
+    const w = h * 0.62;
+    const top = y - h;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#90A4AE';
+    ctx.fillRect(x - h * 0.025, y - h * 0.5, h * 0.05, h * 0.5);
+    ctx.fillStyle = '#FFF59D';
+    ctx.strokeStyle = '#E53935';
+    ctx.lineWidth = h * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(x, top + h * 0.04); ctx.lineTo(x + w / 2, top + h * 0.54); ctx.lineTo(x - w / 2, top + h * 0.54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#212121'; // робітник із лопатою
+    ctx.strokeStyle = '#212121';
+    ctx.lineWidth = h * 0.035;
+    ctx.beginPath(); ctx.arc(x - h * 0.02, top + h * 0.23, h * 0.03, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.01, top + h * 0.28); ctx.lineTo(x - h * 0.05, top + h * 0.38); ctx.lineTo(x - h * 0.09, top + h * 0.47);
+    ctx.moveTo(x - h * 0.05, top + h * 0.38); ctx.lineTo(x, top + h * 0.47);
+    ctx.moveTo(x - h * 0.01, top + h * 0.3); ctx.lineTo(x + h * 0.1, top + h * 0.45);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + h * 0.12, top + h * 0.48, h * 0.045, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.restore();
   };
 
   sprites.drawCharacter = function (ctx, cx, topY, size, charDef) {

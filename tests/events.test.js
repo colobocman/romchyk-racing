@@ -2,6 +2,7 @@ const { check, done } = require('./t.js');
 const road = require('../js/road.js');
 const learning = require('../js/learning.js');
 const events = require('../js/events.js');
+const audio = require('../js/audio.js');
 
 function makeRng(seed) {
   let s = seed >>> 0;
@@ -127,7 +128,11 @@ check('stop: лічильник сцени відповідає visual',
   r.stopScene.count === (stop1.task.visual ? stop1.task.visual.count : 0));
 check('stop: оверлей ще не показано', ui.shownTask === null);
 
-for (let i = 0; i < 70; i++) { r.stopScene.t += 0.016; r.onTick(r, 0.016); } // ~1.1 с; t інкрементуємо вручну, як робить race.update
+const said = [];
+const realSpeak = audio.speak;
+audio.speak = function (t) { said.push(t); };
+function tickStop(rr, sec) { for (let i = 0; i < sec / 0.016; i++) { rr.stopScene.t += 0.016; rr.onTick(rr, 0.016); } } // t інкрементуємо вручну, як робить race.update
+tickStop(r, stop1.askAt + 0.1);
 check('stop: оверлей показано після анімації', ui.shownTask !== null);
 
 const sCorrect = stop1.task.options.findIndex(o => o.correct);
@@ -156,7 +161,7 @@ check('stop: сцену прибрано', r.stopScene === null);
   for (rr.playerZ = 0; rr.playerZ < rr.length; rr.playerZ += 50) {
     rr.onTick(rr, 0.016);
     if (c.active) {
-      rr.stopScene.t = 5; rr.onTick(rr, 0.016);
+      rr.stopScene.t = c.active.askAt; rr.onTick(rr, 0.016);
       ui.shownTask.cb(c.active.task.options.findIndex(o => o.correct));
     }
     const open = c.events.find(e => e.type === 'gate' && e.task && !e.done);
@@ -164,7 +169,58 @@ check('stop: сцену прибрано', r.stopScene === null);
   }
   check('усі 9 подій відбулися', c.events.every(e => e.done));
   check('поки ворота попереду — підказка на екрані', missing.length === 0);
-  check('після проїзду табличок не лишилось', segs.every(s => s.sprites.length === 0));
+  check('після проїзду табличок не лишилось', segs.every(s => s.sprites.every(p => p.type !== 'sign')));
+  check('три сцени стоять на своїх сегментах', c.events.filter(e => e.scene).every(e => road.findSegment(segs, e.z).sprites.some(p => p.scene === e.scene)));
 })();
+
+// --- Зупинки кожного типу: лічба вголос, підказки, звільнення дороги ---
+function runStop(type, seed) {
+  const segs = [];
+  road.addRoad(segs, 167, 167, 166, 0, 0);
+  const log = { correct: [], hops: [], task: null };
+  const u = {
+    showTask(task, cb) { log.task = task; log.cb = cb; }, hideTask() {}, updateHUD() {}, markWrong() {},
+    markCorrect(i) { log.correct.push(i); }, countVisual(i) { log.hops.push(i); }, showPrompt() {}, hidePrompt() {}, showToast() {}
+  };
+  const rr = Object.assign({}, r, { length: 500 * road.SEG_LEN, segments: segs, playerZ: 0, playerX: 0, state: 'running', stopScene: null, scenes: [],
+    pause(z) { this.state = 'paused'; this.stopAt = z; }, sendEscort(z) { log.escort = z; } });
+  const c = events.createController(rr, learning.createProgress(), u, makeRng(seed));
+  c.events = c.events.filter(e => e.type === type);
+  const ev = c.events[0];
+  rr.playerZ = ev.z - road.STOP_GAP;
+  rr.onTick(rr, 0.016);
+  return { rr: rr, c: c, ev: ev, log: log };
+}
+for (let seed = 1; seed <= 8; seed++) {
+  const a = runStop('train', seed);
+  check('потяг: машина стає ПЕРЕД колією', a.rr.stopAt === a.ev.z - road.STOP_GAP);
+  said.length = 0;
+  tickStop(a.rr, a.ev.askAt - 0.05);
+  const want = [];
+  for (let i = 1; i <= a.ev.scene.count; i++) want.push(i + '!');
+  check('потяг: кожен вагон пораховано вголос по порядку', said.join() === want.join() && want.length > 0);
+  check('потяг: питання лише після лічби', a.log.task === null);
+}
+['train', 'police', 'roadwork'].forEach(function (type) {
+  const a = runStop(type, 4);
+  tickStop(a.rr, a.ev.askAt + 0.05);
+  const right = a.log.task.options.findIndex(o => o.correct);
+  said.length = 0;
+  tickStop(a.rr, events.REPEAT_AFTER - 0.3);
+  check(type + ': шість секунд гра не заважає думати', said.length === 0);
+  tickStop(a.rr, 0.5);
+  check(type + ': потім повторює питання', said.join() === a.log.task.say);
+  tickStop(a.rr, 12);
+  check(type + ': далі сама показує відповідь', a.log.correct.indexOf(right) >= 0);
+  if (a.log.task.kind === 'count') check(type + ': рахує разом до правильного числа', said[a.log.task.visual.count] === a.log.task.visual.count + '!' && a.log.hops.length === a.log.task.visual.count);
+  check(type + ': дорога закрита, поки немає відповіді', a.ev.scene.open === null);
+  a.log.cb(right);
+  check(type + ': після відповіді дорога відкривається', a.ev.scene.open === 0 && a.rr.state === 'running');
+  check(type + ': поліція супроводжує лише від поліцейського', (a.log.escort !== undefined) === (type === 'police'));
+});
+check('ремонт: конуси лише на дорозі, не в картці', runStop('roadwork', 4).ev.task.onScene === true);
+const pol = runStop('police', 2);
+check('поліція: на табличці саме шукана буква', pol.ev.scene.text === String(pol.ev.task.options.find(o => o.correct).text) && pol.ev.task.say.indexOf(pol.ev.scene.text) > 0);
+audio.speak = realSpeak;
 
 done();
