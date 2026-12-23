@@ -107,7 +107,7 @@
     let scr = null;
     if (name === 'menu') scr = buildMenu();
     else if (name === 'player') scr = buildPlayer();
-    else if (name === 'car') scr = buildCar();
+    else if (name === 'car') scr = buildCar(data || {});
     else if (name === 'track') scr = buildTrack();
     else if (name === 'album') scr = buildAlbum(data || {});
     else if (name === 'finish') scr = buildFinish(data || {});
@@ -324,7 +324,8 @@
     return s;
   }
 
-  function buildCardScreen(titleText, items, renderCard, speakFor, onDone) {
+  // isLocked — картку ще не виграно: її видно силуетом, вибрати не можна.
+  function buildCardScreen(titleText, items, renderCard, speakFor, onDone, isLocked) {
     const s = el('div', 'screen screen-cards');
     decorScreen(s);
     s.appendChild(buildMuteButton());
@@ -336,7 +337,16 @@
     items.forEach(function (item) {
       const card = el('button', 'card');
       renderCard(card, item);
+      const locked = !!isLocked && isLocked(item);
+      if (locked) card.classList.add('card-locked');
       card.addEventListener('click', function () {
+        if (locked) {
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          root.audio.sfx('pop');
+          return;
+        }
         picked = item;
         const all = grid.querySelectorAll('.card');
         for (let i = 0; i < all.length; i++) all[i].classList.remove('selected');
@@ -371,17 +381,30 @@
       function (ch) { if (cb.onPlayerPicked) cb.onPlayerPicked(ch); });
   }
 
-  function buildCar() {
-    return buildCardScreen(SAY.car, root.sprites.CAR_TYPES,
+  function buildCar(data) {
+    const have = data.cars || [];
+    const gifts = root.sprites.GIFT_CARS;
+    function locked(car) { return gifts.indexOf(car) >= 0 && have.indexOf(car.id) < 0; }
+    return buildCardScreen(SAY.car, root.sprites.CAR_TYPES.concat(gifts),
       function (card, car) {
         const cv = document.createElement('canvas');
         cv.width = 300; cv.height = 240;
-        root.sprites.drawCar(cv.getContext('2d'), 158, 200, 190, car, { steer: -0.85 }); // у три чверті
+        const ctx = cv.getContext('2d');
+        const gift = gifts.indexOf(car) >= 0;
+        // Звичайні машини — в повороті, подаровані вищі, тож показуємо їх збоку й менші.
+        if (gift) root.sprites.drawCar(ctx, 158, 212, 150, car, { view: -0.75 });
+        else root.sprites.drawCar(ctx, 158, 200, 190, car, { steer: -0.85 }); // у три чверті
+        if (locked(car)) {
+          ctx.globalCompositeOperation = 'source-atop';
+          ctx.fillStyle = '#90A4AE';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+        }
         card.appendChild(cv);
-        card.appendChild(el('div', 'card-label', car.label));
+        card.appendChild(el('div', 'card-label', locked(car) ? '🎁' : car.label));
+        if (locked(car)) card.setAttribute('aria-label', 'Цю машину ще треба виграти');
       },
-      function (car) { return car.label; },
-      function (car) { if (cb.onCarPicked) cb.onCarPicked(car); });
+      function (car) { return car.say || car.label; },
+      function (car) { if (cb.onCarPicked) cb.onCarPicked(car); }, locked);
   }
 
   // Міні-прев'ю траси: небо, узбіччя і дорога, що збігається до горизонту, у палітрі траси.
@@ -461,6 +484,57 @@
     return s;
   }
 
+  // Подарунок: коробка чекає на дотик (або відкривається сама), і з неї виїжджає машина.
+  const GIFT_WAIT = 3500;
+  const GIFT_DRIVE = 1.1; // с, скільки машина виїжджає; далі крутиться, показуючи себе
+  function buildGift(car, onOpened) {
+    const box = el('button', 'gift', '🎁');
+    box.setAttribute('aria-label', 'Відкрити подарунок');
+    let opened = false;
+    function open() {
+      if (opened || !box.isConnected) return;
+      opened = true;
+      root.audio.sfx('gift');
+      root.audio.speak(car.say || car.label, true);
+      box.textContent = '';
+      box.classList.add('open');
+      const cv = document.createElement('canvas');
+      cv.width = 520; cv.height = 400;
+      box.appendChild(cv);
+      box.appendChild(el('div', 'gift-name', car.label));
+      const ctx = cv.getContext('2d');
+      let start = null;
+      const big = car.shape === 'moto'; // мотоцикл вузький, тож малюємо його більшим
+      function frame(ts) {
+        if (!box.isConnected) return;
+        if (start === null) start = ts;
+        const t = (ts - start) / 1000;
+        const k = Math.min(1, t / GIFT_DRIVE);
+        const out = 1 - Math.pow(1 - k, 3);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.save();
+        ctx.translate(cv.width / 2, cv.height * 0.42);
+        ctx.rotate(t * 0.4);
+        for (let i = 0; i < 12; i++) { // промені за машиною
+          ctx.rotate(Math.PI / 6);
+          ctx.fillStyle = 'rgba(255,241,118,0.4)';
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-20, -166); ctx.lineTo(20, -166); ctx.fill();
+        }
+        ctx.restore();
+        const hop = Math.sin(Math.min(1, t / GIFT_DRIVE) * Math.PI) * 60;
+        root.sprites.drawCar(ctx, cv.width / 2, (big ? 385 : 350) - hop, (big ? 110 : 90) + (big ? 175 : 150) * out, car, {
+          view: k < 1 ? -0.8 : Math.sin((t - GIFT_DRIVE) * 1.3 - 1.05) * 0.85, t: t
+        });
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      setTimeout(onOpened, GIFT_DRIVE * 1000);
+    }
+    box.addEventListener('click', open);
+    setTimeout(open, GIFT_WAIT);
+    return box;
+  }
+
   function buildFinish(data) {
     const s = el('div', 'screen screen-finish');
     s.appendChild(buildMuteButton());
@@ -475,8 +549,8 @@
       conf.appendChild(p);
     }
     s.appendChild(conf);
-    s.appendChild(el('div', 'trophy', '🏆'));
-    s.appendChild(el('h2', 'title', 'Перемога!'));
+    if (!data.car) s.appendChild(el('div', 'trophy', '🏆'));
+    s.appendChild(el('h2', 'title', data.car ? '🏆 Перемога!' : 'Перемога!'));
     s.appendChild(el('div', 'finish-stars', '⭐ ' + (data.stars || 0)));
     root.audio.speak(SAY.win);
     if (data.sticker) {
@@ -489,7 +563,11 @@
       root.audio.speak(data.sticker.label, true);
     }
     const row = el('div', 'btn-row');
-    const again = el('button', 'btn', 'Ще раз!');
+    if (data.car) {
+      s.appendChild(buildGift(data.car, function () { row.classList.remove('waiting'); }));
+      row.classList.add('waiting'); // кнопки з'являться, коли машина виїде з коробки
+    }
+    const again = el('button', 'btn' + (data.car ? ' btn-go' : ''), data.car ? 'Поїхали! ▶' : 'Ще раз!');
     again.addEventListener('click', function () {
       root.audio.sfx('click');
       if (cb.onAgain) cb.onAgain();

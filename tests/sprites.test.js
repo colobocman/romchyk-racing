@@ -20,6 +20,11 @@ check('CAR_TYPES: точні id', cars.map(c => c.id).join(',') === 'race,jeep,b
 check('CAR_TYPES: color — hex', cars.every(c => HEX.test(c.color)));
 check('CAR_TYPES: accent — hex', cars.every(c => HEX.test(c.accent)));
 check('CAR_TYPES: label не порожній', cars.every(c => typeof c.label === 'string' && c.label.length > 0));
+const gifts = sprites.GIFT_CARS;
+check('GIFT_CARS: порядок подарунків', gifts.map(c => c.id).join(',') === require('../js/learning.js').GIFT_CARS.join(','));
+check('GIFT_CARS: кольори й назви', gifts.every(c => HEX.test(c.color) && HEX.test(c.accent) && c.label.length > 0));
+check('GIFT_CARS: кожна має свою форму', new Set(gifts.map(c => c.shape)).size === 4);
+check('sprites.car знаходить і звичайну, і подаровану', sprites.car('jeep') === cars[1] && sprites.car('moto') === gifts[0]);
 const SHAPES = ['race', 'jeep', 'buggy', 'pickup', 'cabrio'];
 check('CAR_TYPES: shape валідний', cars.every(c => SHAPES.indexOf(c.shape) !== -1));
 check('CAR_TYPES: болід райдужний', cars[5].rainbow === true);
@@ -29,7 +34,7 @@ function makeMockCtx() {
   const calls = {};
   const names = ['save', 'restore', 'translate', 'rotate', 'beginPath', 'closePath',
     'moveTo', 'lineTo', 'arcTo', 'arc', 'fill', 'stroke', 'fillRect', 'strokeRect',
-    'fillText', 'drawImage'];
+    'fillText', 'drawImage', 'ellipse', 'scale'];
   const ctx = { calls: calls };
   names.forEach(function (n) {
     calls[n] = 0;
@@ -42,7 +47,7 @@ function makeMockCtx() {
   return ctx;
 }
 
-cars.forEach(function (car) {
+cars.concat(gifts).forEach(function (car) {
   const ctx = makeMockCtx();
   let threw = false;
   try {
@@ -72,7 +77,7 @@ function recordCar(car, opts) {
   return polys;
 }
 const geo = function (p) { return JSON.stringify(p.map(function (q) { return q.pts.map(function (a) { return a.map(Math.round); }); })); };
-cars.forEach(function (car) {
+cars.concat(gifts).forEach(function (car) {
   const straight = recordCar(car, {});
   const right = recordCar(car, { steer: 1 });
   const left = recordCar(car, { steer: -1 });
@@ -97,6 +102,20 @@ check('carYaw: обмежений', Math.abs(sprites.carYaw(1, 9)) < 1 && Math.a
   try { sprites[c[0]].apply(null, [ctx].concat(c[1])); } catch (e) { threw = true; }
   check(c[0] + ': не кидає і малює', !threw && ctx.calls.fill + ctx.calls.fillRect > 0);
   check(c[0] + ': save === restore', ctx.calls.save === ctx.calls.restore);
+});
+
+sprites.HUSKIES.forEach(function (dog) {
+  [{ run: 1 }, { sit: true, t: 1 }].forEach(function (o) {
+    const ctx = makeMockCtx();
+    sprites.drawHusky(ctx, 0, 0, 100, dog, o);
+    check('drawHusky ' + dog.id + ': малює, save === restore', ctx.calls.fill > 10 && ctx.calls.save === ctx.calls.restore);
+  });
+});
+[['drawDrone', [50, 50, 80, 1, 0.1]], ['drawStar', [50, 50, 20, 1]],
+  ['drawRamp', [{ x: 0, y: 100, half: 50 }, { x: 0, y: 80, half: 40 }, 20, 1]]].forEach(function (c) {
+  const ctx = makeMockCtx();
+  sprites[c[0]].apply(null, [ctx].concat(c[1]));
+  check(c[0] + ': малює, save === restore', ctx.calls.fill > 0 && ctx.calls.save === ctx.calls.restore);
 });
 
 chars.forEach(function (ch) {

@@ -21,10 +21,15 @@ check('sw cache name rg-vN', /const CACHE = 'rg-v\d+';/.test(sw));
 const m = sw.match(/const FILES = \[([\s\S]*?)\];/);
 check('sw FILES array present', !!m);
 const files = m ? m[1].match(/'([^']+)'/g).map(function (s) { return s.slice(1, -1); }) : [];
-check('sw FILES has 20 entries', files.length === 20);
+check('sw FILES has 21 entries', files.length === 21);
 files.forEach(function (f) {
   const rel = f === './' ? 'index.html' : f;
   check('cached file exists: ' + f, fs.existsSync(path.join(root, rel)));
 });
+
+// Кожен скрипт і стиль сторінки є в офлайн-кеші.
+const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const used = Array.from(page.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)).map(function (x) { return './' + x[1]; });
+check('усі скрипти й стилі сторінки в кеші', used.length > 10 && used.every(function (f) { return files.indexOf(f) >= 0; }));
 
 done();

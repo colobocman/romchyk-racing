@@ -39,6 +39,7 @@ for (let a = 1; a <= 10; a++) {
 }
 sprites.CHARACTERS.forEach(function (c) { texts.push(c.hello); });
 sprites.CAR_TYPES.concat(learning.STICKERS).forEach(function (c) { texts.push(c.label); });
+sprites.GIFT_CARS.forEach(function (c) { texts.push(c.say || c.label); }); // say — поки назву не начитано
 tracks.TRACKS.forEach(function (t) { texts.push(t.name); });
 texts.push.apply(texts, events.PRAISES.concat(events.GENTLE, Object.values(screens.SAY)));
 // Решта фраз — просто рядки в коді: audio.speak('…') і say: '…'.

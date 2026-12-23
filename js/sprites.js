@@ -18,7 +18,19 @@
     { id: 'bolid',  label: 'Райдужний болід',      color: '#E53935', accent: '#FFF', shape: 'race', rainbow: true }
   ];
 
-  // Поліцейська машина із зупинки: гравець її не вибирає, вона супроводжує.
+  // Машини-подарунки: по одній за кожен із перших фінішів, саме в такому порядку.
+  sprites.GIFT_CARS = [
+    { id: 'moto',    label: 'Мотоцикл',           color: '#E53935', accent: '#FFEB3B', shape: 'moto', say: 'Оце швидкість!' }, // назву ще не начитано
+    { id: 'police',  label: 'Поліцейська машина', color: '#FFFFFF', accent: '#1565C0', shape: 'police' },
+    { id: 'fire',    label: 'Пожежна машина',     color: '#E53935', accent: '#FFFFFF', shape: 'fire' },
+    { id: 'tractor', label: 'Трактор',            color: '#43A047', accent: '#FDD835', shape: 'tractor' }
+  ];
+
+  sprites.car = function (id) {
+    return sprites.CAR_TYPES.concat(sprites.GIFT_CARS).filter(function (c) { return c.id === id; })[0] || null;
+  };
+
+  // Поліцейська машина із зупинки: вона супроводжує.
   sprites.POLICE_CAR = { id: 'police', label: '', color: '#FFFFFF', accent: '#1565C0', shape: 'police' };
   sprites.POLICE_DRIVER = { id: 'police', hair: '#1A237E', shirt: '#1565C0', skin: '#FFD8B5' };
 
@@ -149,7 +161,7 @@
       const total = yaw + (turn || 0);
       if (Math.abs(total) > 0.05) {
         const face = (total > 0 ? 1 : -1) * t / 2;
-        pen.fill(ring(face, 0.62), '#B0BEC5');
+        pen.fill(ring(face, 0.62), pen.hub || '#B0BEC5');
         pen.fill(ring(face, 0.25), '#607D8B');
       }
     };
@@ -292,6 +304,105 @@
         });
       },
       lights: [0.27, 0.4, 0.29, 0.37, -0.81], plate: [0.15, 0.2, -0.82], exhaust: [0.28, 0.1, -0.82]
+    },
+    moto: { // два колеса одне за одним; у повороті весь мотоцикл лягає набік
+      bike: true, rear: -0.72, wx: 0, wr: -0.46, wf: 0.5, r: 0.25, rf: 0.24, t: 0.17,
+      body: function (pen, c, o) {
+        const st = o.steer * 0.08;
+        pen.rod([[-0.07, 0.24, 0.5], [-0.09, 0.72, 0.3]], '#90A4AE', 0.045); // вилка
+        pen.rod([[0.07, 0.24, 0.5], [0.09, 0.72, 0.3]], '#90A4AE', 0.045);
+        pen.box({ x: 0.11, y0: 0.46, y1: 0.53, z0: 0.3, z1: 0.72, tx: 0.03 }, c.color);     // переднє крило
+        pen.box({ x: 0.2, y0: 0.56, y1: 0.86, z0: 0.24, z1: 0.42, tx: 0.08 }, c.color);     // обтічник
+        pen.quad([-0.13, 0.84, 0.3], [0.13, 0.84, 0.3], [0.09, 1.0, 0.24], [-0.09, 1.0, 0.24], GLASS, 0.02);
+        pen.box({ x: 0.17, y0: 0.16, y1: 0.46, z0: -0.22, z1: 0.26 }, '#546E7A');             // мотор
+        pen.flank(0.18, 0.22, 0.4, -0.12, 0.18, '#B0BEC5', 0.02);
+        pen.box({ x: 0.16, y0: 0.46, y1: 0.68, z0: -0.16, z1: 0.26, tx: 0.05, tf: 0.06 }, c.color); // бак
+        pen.flank(0.165, 0.52, 0.58, -0.12, 0.2, c.accent);
+        // Кермо з дзеркальцями
+        pen.rod([[-0.36 + st, 0.82, 0.12 - st], [0, 0.8, 0.24], [0.36 + st, 0.82, 0.12 + st]], DARK, 0.05);
+        [-1, 1].forEach(function (k) {
+          pen.rod([[k * 0.28, 0.82, 0.16], [k * 0.38, 0.98, 0.16]], DARK, 0.025);
+          pen.ball(k * 0.39, 1.0, 0.16, 0.05, '#CFD8DC');
+        });
+      },
+      // Гонщик сидить верхи: чоботи на підніжках, руки на кермі, шолом у колір сорочки.
+      over: function (pen, c, o) {
+        pen.box({ x: 0.13, y0: 0.5, y1: 0.58, z0: -0.56, z1: -0.12, tx: 0.03 }, '#263238', 0.05); // сидіння
+        const d = o.driver;
+        if (d) {
+          [-1, 1].forEach(function (k) {
+            pen.rod([[k * 0.12, 0.6, -0.26], [k * 0.27, 0.5, 0.02], [k * 0.23, 0.24, -0.1]], '#37474F', 0.11);
+            pen.box({ x: 0.06, cx: k * 0.23, y0: 0.14, y1: 0.22, z0: -0.2, z1: 0.02 }, '#212121', 0.03);
+            pen.rod([[k * 0.17, 0.98, -0.18], [k * 0.33, 0.86, -0.06], [k * 0.33, 0.83, 0.12]], shade(d.shirt, -0.15), 0.1);
+          });
+          pen.box({ x: 0.17, y0: 0.58, y1: 1.02, z0: -0.36, z1: -0.12, tx: 0.02 }, d.shirt, 0.07);
+          pen.back(-0.17, 0.17, 0.74, 0.8, -0.37, '#FFFFFF', 0.01);
+          const look = o.steer * 0.05;
+          pen.ball(look, 1.2, -0.24, 0.175, shade(d.shirt, 0.12));                                  // шолом
+          pen.rod([[look, 1.39, -0.24], [look, 1.2, -0.4]], '#FFFFFF', 0.06);
+          pen.quad([look - 0.1, 1.04, -0.38], [look + 0.1, 1.04, -0.38], [look + 0.08, 1.09, -0.4], [look - 0.08, 1.09, -0.4], d.hair, 0.03);
+          if (d.bow) {
+            pen.ball(look + 0.1, 1.38, -0.26, 0.055, d.bow);
+            pen.ball(look + 0.2, 1.34, -0.26, 0.055, d.bow);
+          }
+        }
+        pen.box({ x: 0.1, y0: 0.5, y1: 0.6, z0: -0.74, z1: -0.5, tx: 0.02 }, c.color);             // хвіст
+        pen.back(-0.07, 0.07, 0.38, 0.47, -0.75, '#FAFAFA', 0.01);
+        pen.back(-0.08, 0.08, 0.53, 0.58, -0.75, o.brake ? '#FF1744' : '#C62828', 0.02);
+      },
+      lights: null, plate: null, exhaust: [0.17, 0.25, -0.62], pipes: true
+    },
+    fire: {
+      rear: -0.86, wx: 0.4, wr: -0.5, wf: 0.56, r: 0.19, rf: 0.19, t: 0.18,
+      body: function (pen, c, o) {
+        pen.box({ x: 0.44, y0: 0.17, y1: 0.84, z0: 0.36, z1: 0.88, tx: 0.03, tf: 0.05 }, c.color);  // кабіна
+        pen.sideGlass([0.435, 0.5, 0.42, 0.76], [0.42, 0.76, 0.42, 0.74]);
+        pen.box({ x: 0.44, y0: 0.17, y1: 0.92, z0: -0.84, z1: 0.3, tx: 0.01 }, c.color);            // кузов
+        pen.flank(0.445, 0.36, 0.44, -0.82, 0.28, c.accent, 0.01);
+        [-0.76, -0.4, -0.04].forEach(function (z) { pen.flank(0.445, 0.5, 0.82, z, z + 0.28, '#CFD8DC', 0.01); });
+        pen.back(-0.32, 0.32, 0.46, 0.82, -0.85, '#CFD8DC', 0.02);                                  // ролета
+        [0.54, 0.62, 0.7, 0.78].forEach(function (y) { pen.back(-0.32, 0.32, y, y + 0.012, -0.855, '#90A4AE'); });
+        for (let i = 0; i < 7; i++) {                                                               // смугастий бампер
+          pen.back(-0.42 + i * 0.12, -0.3 + i * 0.12, 0.2, 0.27, -0.855, i % 2 ? '#FFFFFF' : '#FBC02D');
+        }
+        // Драбина на даху
+        [-1, 1].forEach(function (k) { pen.rod([[k * 0.13, 1.0, -0.84], [k * 0.13, 1.08, 0.7]], '#ECEFF1', 0.045); });
+        for (let i = 0; i < 7; i++) {
+          const z = -0.8 + i * 0.24;
+          pen.rod([[-0.13, 1.0 + i * 0.012, z], [0.13, 1.0 + i * 0.012, z]], '#ECEFF1', 0.03);
+        }
+        if (o.driver) drawDriver(pen, o.driver, 0.98, 0.3, o.steer, 0.85);                          // виглядає з люка
+        const on = Math.floor((o.t || 0) * 5) % 2 === 0;
+        [-1, 1].forEach(function (k) {
+          const lit = (k < 0) === on;
+          if (lit) pen.ball(k * 0.34, 0.98, -0.7, 0.16, 'rgba(41,121,255,0.35)');
+          pen.box({ x: 0.06, cx: k * 0.34, y0: 0.92, y1: 1.02, z0: -0.76, z1: -0.64 }, lit ? '#2979FF' : '#1A3F8A');
+        });
+      },
+      lights: [0.33, 0.42, 0.3, 0.42, -0.86], plate: null, exhaust: [0.3, 0.12, -0.86]
+    },
+    tractor: {
+      rear: -0.72, wx: 0.4, wr: -0.34, wf: 0.56, r: 0.34, rf: 0.18, t: 0.2, wfx: 0.3, hub: '#FDD835',
+      body: function (pen, c, o) {
+        pen.box({ x: 0.17, y0: 0.26, y1: 0.58, z0: 0.02, z1: 0.8, tx: 0.03, tf: 0.05 }, c.color);   // капот
+        pen.rod([[0.1, 0.58, 0.46], [0.1, 0.98, 0.46]], '#455A64', 0.055);                          // труба
+        const puff = ((o.t || 0) * 1.4) % 1;
+        if (o.t) pen.ball(0.1 + puff * 0.1, 1.04 + puff * 0.3, 0.46, 0.05 + puff * 0.07, 'rgba(236,239,241,' + (0.75 * (1 - puff)).toFixed(2) + ')');
+        pen.box({ x: 0.2, y0: 0.22, y1: 0.5, z0: -0.6, z1: 0.04 }, shade2(c.color));
+        pen.rod([[-0.25, 0.5, 0.06], [-0.25, 1.1, 0]], DARK, 0.04);
+        pen.rod([[0.25, 0.5, 0.06], [0.25, 1.1, 0]], DARK, 0.04);
+        pen.quad([-0.23, 0.6, 0.05], [0.23, 0.6, 0.05], [0.23, 1.06, 0], [-0.23, 1.06, 0], 'rgba(179,229,252,0.6)');
+        if (o.driver) drawDriver(pen, o.driver, 0.68, -0.22, o.steer);
+        pen.back(-0.17, 0.17, 0.46, 0.62, -0.42, '#37474F', 0.05);                                  // спинка
+        pen.rod([[-0.27, 0.5, -0.5], [-0.25, 1.1, -0.44]], DARK, 0.04);
+        pen.rod([[0.27, 0.5, -0.5], [0.25, 1.1, -0.44]], DARK, 0.04);
+        pen.box({ x: 0.32, y0: 1.1, y1: 1.17, z0: -0.52, z1: 0.08, tx: 0.03 }, c.color);             // дах
+      },
+      over: function (pen, c) { // крила над великими колесами й причіпний гак
+        [-1, 1].forEach(function (k) { pen.box({ x: 0.13, cx: k * 0.4, y0: 0.69, y1: 0.74, z0: -0.62, z1: -0.08, tx: 0.01 }, c.color); });
+        pen.box({ x: 0.05, y0: 0.2, y1: 0.27, z0: -0.74, z1: -0.58 }, DARK);
+      },
+      lights: [0.12, 0.19, 0.4, 0.47, -0.61], plate: null, exhaust: [0.1, 0.16, -0.62]
     }
   };
 
@@ -318,6 +429,20 @@
     return clamp(clamp(steer || 0, -1, 1) * MAX_YAW + (view || 0), -0.95, 0.95);
   };
 
+  // Куди застрибують двоє хаскі: відстань від середини й висота, у ширинах машини.
+  const SEATS = {
+    race: [0.24, 0.6], jeep: [0.2, 0.82], buggy: [0.2, 0.82], pickup: [0.21, 0.45], cabrio: [0.22, 0.42],
+    police: [0.24, 0.42], fire: [0.2, 0.9], tractor: [0.17, 1.12], moto: [0.52, 0] // біля мотоцикла сідають обабіч
+  };
+  // Висота машини разом із гонщиком, у ширинах машини.
+  const TOPS = { race: 0.76, jeep: 0.88, buggy: 0.9, pickup: 0.84, cabrio: 0.8, police: 0.9, fire: 1.3, tractor: 1.25, moto: 1.45 };
+  sprites.carTop = function (carDef) { return TOPS[carDef.shape] || 0.9; };
+
+  sprites.seat = function (carDef) {
+    const s = SEATS[carDef.shape] || SEATS.race;
+    return { x: s[0], y: s[1] };
+  };
+
   sprites.drawCar = function (ctx, cx, bottomY, w, carDef, opts) {
     opts = opts || {};
     const steer = clamp(opts.steer || 0, -1, 1);
@@ -329,29 +454,37 @@
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const pen = makePen(ctx, w, yaw, m.rear);
+    pen.hub = m.hub;
+    const lift = opts.lift || 0; // стрибок із трампліна: тінь лишається на дорозі й меншає
+    const shrink = 1 - 0.35 * Math.min(1, lift / w);
 
     const shadow = [];
     for (let i = 0; i < 20; i++) {
       const a = i / 20 * Math.PI * 2;
-      shadow.push(pen.at(Math.cos(a) * 0.58, 0, Math.sin(a) * 0.95));
+      shadow.push(pen.at(Math.cos(a) * (m.bike ? 0.3 : 0.58) * shrink, 0, Math.sin(a) * 0.95 * shrink));
     }
     pen.fill(shadow, 'rgba(0,0,0,0.28)');
 
-    ctx.rotate(-steer * 0.035); // кузов трохи кренить назовні повороту
+    ctx.translate(0, -lift);
+    // Кузов машини трохи кренить назовні повороту, а мотоцикл лягає всередину.
+    ctx.rotate(m.bike ? steer * 0.38 : -steer * 0.035);
+    const parts = { driver: opts.driver, steer: steer, stripes: stripedBox, t: opts.t, brake: opts.brake };
 
     const turn = steer * 0.35;
     const far = -pen.side * m.wx;
     const near = pen.side * m.wx;
     const front = (m.wfx || m.wx) * pen.side;
-    pen.wheel(-front, m.wf, m.rf, m.t, turn);
-    pen.wheel(far, m.wr, m.r, m.t, 0);
+    if (!m.bike) {
+      pen.wheel(-front, m.wf, m.rf, m.t, turn);
+      pen.wheel(far, m.wr, m.r, m.t, 0);
+    }
     pen.wheel(front, m.wf, m.rf, m.t, turn);
-    m.body(pen, carDef, { driver: opts.driver, steer: steer, stripes: stripedBox, t: opts.t });
+    m.body(pen, carDef, parts);
     pen.wheel(near, m.wr, m.r, m.t, 0);
 
     const L = m.lights;
     const red = opts.brake ? '#FF1744' : '#C62828';
-    [-1, 1].forEach(function (s) {
+    if (L) [-1, 1].forEach(function (s) {
       if (opts.brake) pen.ball(s * (L[0] + L[1]) / 2, (L[2] + L[3]) / 2, L[4], 0.1, 'rgba(255,82,82,0.35)');
       pen.back(s * L[0], s * L[1], L[2], L[3], L[4], red, 0.015);
     });
@@ -364,10 +497,146 @@
         pen.fill([pen.at(s * e[0] - 0.07, e[1], e[2]), pen.at(s * e[0] + 0.07, e[1], e[2]), pen.at(s * e[0], e[1] - len * 0.6, e[2] - len)], '#FF9800', 0.03);
         pen.fill([pen.at(s * e[0] - 0.035, e[1], e[2]), pen.at(s * e[0] + 0.035, e[1], e[2]), pen.at(s * e[0], e[1] - len * 0.3, e[2] - len * 0.5)], '#FFF176', 0.01);
       }
-      pen.ball(s * e[0], e[1], e[2], 0.03, '#78909C');
+      if (m.pipes) pen.rod([[s * e[0], e[1], -0.1], [s * e[0], e[1], e[2]]], '#CFD8DC', 0.085);
+      pen.ball(s * e[0], e[1], e[2], m.pipes ? 0.045 : 0.03, m.pipes ? '#455A64' : '#78909C');
     });
-    if (m.over) m.over(pen, carDef, { stripes: stripedBox });
+    if (m.over) m.over(pen, carDef, parts);
     ctx.restore();
+  };
+
+  // --- Хаскі, дрон, трамплін, зірка, подарунок -------------------------------
+  sprites.HUSKIES = [
+    { id: 'gray',  fur: '#78869C', dark: '#56627A' },
+    { id: 'white', fur: '#F4F1EA', dark: '#CFC8BC' }
+  ];
+
+  // Хаскі мордочкою до нас. h — зріст у px; opts.run — фаза бігу, opts.sit — сидить, opts.t — час.
+  sprites.drawHusky = function (ctx, x, y, h, dog, opts) {
+    opts = opts || {};
+    const u = h / 100;
+    const run = opts.sit ? 0 : Math.sin(opts.run || 0);
+    const bob = opts.sit ? Math.abs(Math.sin((opts.t || 0) * 5)) * 1.5 : Math.abs(run) * 9;
+    function oval(cx, cy, rx, ry, color, rot) {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.ellipse(cx * u, cy * u, rx * u, ry * u, rot || 0, 0, Math.PI * 2); ctx.fill();
+    }
+    function tri(a, b, c, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(a[0] * u, a[1] * u); ctx.lineTo(b[0] * u, b[1] * u); ctx.lineTo(c[0] * u, c[1] * u); ctx.closePath(); ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    if (opts.shadow !== false) oval(0, 0, 27, 6, 'rgba(0,0,0,0.25)');
+    ctx.translate(0, -bob * u);
+    ctx.lineCap = 'round';
+    // Хвіст бубликом виглядає збоку й махає
+    ctx.strokeStyle = dog.fur;
+    ctx.lineWidth = 12 * u;
+    const wag = Math.sin((opts.t || 0) * 14) * 5;
+    ctx.beginPath(); ctx.arc((23 + wag) * u, -46 * u, 10 * u, Math.PI * 0.8, Math.PI * 2.1); ctx.stroke();
+    if (opts.sit) {
+      oval(-16, -10, 13, 11, dog.fur); oval(16, -10, 13, 11, dog.fur);
+    } else {
+      [[-15, -run], [15, run]].forEach(function (l) { // задні лапи
+        ctx.strokeStyle = dog.dark; ctx.lineWidth = 9 * u;
+        ctx.beginPath(); ctx.moveTo(l[0] * u, -28 * u); ctx.lineTo(l[0] * 1.1 * u, (-6 - Math.max(0, l[1]) * 12) * u); ctx.stroke();
+      });
+    }
+    oval(0, -32, 23, 25, dog.fur);
+    oval(0, -28, 14, 21, '#FFFFFF');
+    [[-9, run], [9, -run]].forEach(function (l) { // передні лапи
+      const up = opts.sit ? 0 : Math.max(0, l[1]) * 16;
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 10 * u;
+      ctx.beginPath(); ctx.moveTo(l[0] * u, -24 * u); ctx.lineTo(l[0] * u, (-4 - up) * u); ctx.stroke();
+    });
+    // Голова: вуха, біла маска, блакитні очі, язик
+    tri([-25, -70], [-20, -99], [-5, -80], dog.dark); tri([25, -70], [20, -99], [5, -80], dog.dark);
+    tri([-20, -74], [-18, -91], [-9, -80], '#F8BBD0'); tri([20, -74], [18, -91], [9, -80], '#F8BBD0');
+    oval(0, -65, 26, 22, dog.fur);
+    oval(-11, -60, 12, 14, '#FFFFFF', 0.25); oval(11, -60, 12, 14, '#FFFFFF', -0.25);
+    oval(0, -54, 14, 11, '#FFFFFF');
+    tri([-5, -86], [5, -86], [0, -62], dog.dark);
+    [-1, 1].forEach(function (k) {
+      oval(k * 10, -66, 5, 5.6, '#29B6F6'); oval(k * 10, -66, 2.8, 3.4, '#102027'); oval(k * 10 - 1.4, -68, 1.3, 1.3, '#FFFFFF');
+    });
+    ctx.fillStyle = '#C62828';
+    ctx.beginPath(); ctx.arc(0, -52 * u, 7 * u, 0, Math.PI); ctx.fill();
+    oval(0, -45, 4, 6.5, '#FF8A9B');
+    oval(0, -57, 5, 3.8, '#102027');
+    ctx.restore();
+  };
+
+  // Дрон-камера ззаду. w — розмах у px.
+  sprites.drawDrone = function (ctx, x, y, w, t, tilt) {
+    const u = w / 100;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt || 0);
+    ctx.lineCap = 'round';
+    [[-34, -9, 15], [34, -9, 15], [-42, 5, 20], [42, 5, 20]].forEach(function (m, i) {
+      ctx.strokeStyle = '#455A64'; ctx.lineWidth = 5 * u;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(m[0] * u, m[1] * u); ctx.stroke();
+      ctx.fillStyle = 'rgba(207,216,220,0.75)';
+      ctx.beginPath(); ctx.ellipse(m[0] * u, (m[1] - 8) * u, m[2] * u * (0.75 + 0.25 * Math.abs(Math.sin(t * 40 + i))), 3.2 * u, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#263238';
+      ctx.fillRect((m[0] - 3) * u, (m[1] - 8) * u, 6 * u, 10 * u);
+      ctx.fillStyle = i % 2 ? '#FF1744' : '#00E676';
+      ctx.beginPath(); ctx.arc(m[0] * u, (m[1] + 4) * u, 2.6 * u, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.fillStyle = '#ECEFF1';
+    roundedRect(ctx, -17 * u, -12 * u, 34 * u, 22 * u, 9 * u); ctx.fill();
+    ctx.fillStyle = '#E53935';
+    ctx.fillRect(-17 * u, -2 * u, 34 * u, 4 * u);
+    ctx.fillStyle = '#263238';
+    ctx.beginPath(); ctx.arc(0, 13 * u, 6 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  };
+
+  // Зірка на дорозі: крутиться навколо осі. r — радіус у px.
+  sprites.drawStar = function (ctx, x, y, r, t) {
+    const k = Math.cos(t * 3.2);
+    const flat = 0.35 + 0.65 * Math.abs(k);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(255,241,118,0.35)';
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2); ctx.fill();
+    ctx.scale(flat, 1);
+    [[1, '#F57F17'], [0.8, '#FFEB3B']].forEach(function (l) {
+      ctx.fillStyle = l[1];
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const d = r * l[0] * (i % 2 ? 0.52 : 1);
+        if (i) ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d); else ctx.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+      }
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
+  // Трамплін: near і far — ближній край на дорозі й дальній, піднятий на h; {x, y, half}.
+  sprites.drawRamp = function (ctx, near, far, h, t) {
+    function quad(a, b, c, d, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); ctx.fill();
+    }
+    function at(k, s) { // k: 0 — ближній край, 1 — верх; s: -1..1 упоперек
+      const half = near.half + (far.half - near.half) * k;
+      return [near.x + (far.x - near.x) * k + half * s, near.y + (far.y - h - near.y) * k];
+    }
+    quad([far.x - far.half, far.y], at(0, -1), at(1, -1), at(1, -1), '#0D47A1');
+    quad([far.x + far.half, far.y], at(0, 1), at(1, 1), at(1, 1), '#0D47A1');
+    const n = 6;
+    for (let i = 0; i < n; i++) quad(at(i / n, -1), at(i / n, 1), at((i + 1) / n, 1), at((i + 1) / n, -1), i % 2 ? '#1E88E5' : '#29B6F6');
+    const run = Math.floor(t * 6) % 3; // стрілки біжать угору
+    for (let i = 0; i < 3; i++) {
+      const a = 0.1 + i * 0.29;
+      const c = i === run ? '#FFFFFF' : '#FFEB3B';
+      quad(at(a, -0.5), at(a + 0.2, 0), at(a + 0.32, 0), at(a + 0.12, -0.5), c);
+      quad(at(a, 0.5), at(a + 0.2, 0), at(a + 0.32, 0), at(a + 0.12, 0.5), c);
+    }
+    quad(at(1, -1), at(1, 1), at(0.94, 1), at(0.94, -1), '#FF7043');
   };
 
   // --- Дорожні предмети ----------------------------------------------------

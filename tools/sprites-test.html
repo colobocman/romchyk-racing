@@ -18,6 +18,10 @@
 <div class="row" id="cars"></div>
 <h2>Машинки з водієм, поворотом і гальмами</h2>
 <div class="row" id="carsOpts"></div>
+<h2>Машини-подарунки: рівно, ліворуч, праворуч, збоку</h2>
+<div class="row" id="gifts"></div>
+<h2>Хаскі, дрон, зірка, трамплін</h2>
+<div class="row" id="toys"></div>
 <h2>Персонажі</h2>
 <div class="row" id="chars"></div>
 <h2>Емодзі-спрайти</h2>
@@ -45,6 +49,23 @@
     cell('carsOpts', car.label, 140, 130, function (ctx) {
       sprites.drawCar(ctx, 70, 120, 110, car, { steer: 0.7, driver: sprites.CHARACTERS[3], brake: true });
     });
+  });
+  sprites.GIFT_CARS.forEach(function (car, i) {
+    [[0, 0], [-1, 0], [1, 0], [0, -0.8]].forEach(function (p) {
+      cell('gifts', car.label, 210, 230, function (ctx) {
+        sprites.drawCar(ctx, 105, 210, 140, car, { steer: p[0], view: p[1], driver: sprites.CHARACTERS[p[0] ? 3 : 0], t: 0.3 });
+      });
+    });
+  });
+  sprites.HUSKIES.forEach(function (dog) {
+    cell('toys', 'біжить', 160, 190, function (ctx) { sprites.drawHusky(ctx, 80, 180, 150, dog, { run: 1.2, t: 0 }); });
+    cell('toys', 'сидить', 160, 190, function (ctx) { sprites.drawHusky(ctx, 80, 180, 150, dog, { sit: true, t: 0 }); });
+  });
+  cell('toys', 'дрон', 220, 120, function (ctx) { ctx.fillStyle = '#4FC3F7'; ctx.fillRect(0, 0, 220, 120); sprites.drawDrone(ctx, 110, 60, 170, 0.1, 0.08); });
+  cell('toys', 'зірка', 120, 120, function (ctx) { ctx.fillStyle = '#6B6B6B'; ctx.fillRect(0, 0, 120, 120); sprites.drawStar(ctx, 60, 60, 36, 0); });
+  cell('toys', 'трамплін', 260, 160, function (ctx) {
+    ctx.fillStyle = '#6B6B6B'; ctx.fillRect(0, 0, 260, 160);
+    sprites.drawRamp(ctx, { x: 130, y: 150, half: 100 }, { x: 130, y: 110, half: 78 }, 60, 0);
   });
   sprites.CHARACTERS.forEach(function (ch) {
     cell('chars', ch.name, 120, 130, function (ctx) {

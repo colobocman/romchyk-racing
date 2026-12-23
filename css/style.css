@@ -58,6 +58,8 @@ html, body {
 }
 #ui .cards-3 { --cols: 3; }
 #ui .cards-6 { --cols: 3; --rows: 2; }
+#ui .cards-10 { --cols: 5; --rows: 2; }
+#ui .card-locked { background: rgba(255, 255, 255, 0.55); box-shadow: none; }
 #ui .screen-cards .btn-next.hidden { display: block; visibility: hidden; } /* місце під «Далі» є завжди — картки не стрибають */
 #ui .card {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -129,6 +131,21 @@ html, body {
 #ui .sticker-emoji { font-size: 64px; }
 #ui .sticker-label { font-size: 22px; color: #E53935; font-weight: bold; }
 #ui .sticker-name { font-size: 20px; color: #37474F; }
+/* Подарунок: коробка, з якої виїжджає машина */
+#ui .gift {
+  position: relative; z-index: 2; border: none; background: none; padding: 0; font-family: inherit; cursor: pointer;
+  width: min(92vw, 420px); height: min(46vh, 340px); font-size: min(34vh, 40vw, 220px); line-height: 1;
+  animation: gift-wait 0.9s ease-in-out infinite;
+}
+#ui .gift.open { animation: none; display: flex; flex-direction: column; align-items: center; }
+#ui .gift canvas { flex: 1 1 0; min-height: 0; max-width: 100%; }
+#ui .gift-name { font-size: clamp(22px, 5vmin, 34px); line-height: 1.2; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+#ui .btn-row { transition: opacity 0.3s; }
+#ui .btn-row.waiting { opacity: 0; pointer-events: none; }
+#ui .btn-row.waiting .btn { pointer-events: none; }
+#ui .btn-go { background: #E53935; box-shadow: 0 6px 0 #B71C1C; }
+#ui .btn-go:active { box-shadow: 0 2px 0 #B71C1C; }
+@keyframes gift-wait { 0%, 100% { transform: rotate(-5deg) scale(1); } 50% { transform: rotate(5deg) scale(1.07); } }
 #ui .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 #ui .confetti-piece { position: absolute; top: -16px; width: 12px; height: 12px; border-radius: 3px; animation: confetti-fall linear infinite; }
 /* Анімації */
@@ -243,6 +260,7 @@ html, body {
 @media (orientation: portrait) {
   #ui .cards-4 { --cols: 2; --rows: 2; }
   #ui .cards-6 { --cols: 2; --rows: 3; }
+  #ui .cards-10 { --cols: 2; --rows: 5; }
   #ui .cards-3 { --cols: 1; --rows: 3; --cw: min(260px, 70vw); }
   #ui .album-grid { --cols: 4; --rows: 6; }
 }
@@ -265,6 +283,8 @@ html, body {
   #ui .btn-corner { min-height: 48px; width: 48px; height: 48px; padding: 0; }
   #ui .cards { --gap: 10px; --ch: min(170px, calc((100vh - 130px) / var(--rows) - var(--gap))); }
   #ui .cards-6 { --cols: 6; --rows: 1; }
+  #ui .cards-10 { --gap: 8px; }
+  #ui .cards-10 .card { padding: 4px; gap: 2px; }
   #ui .album-grid { --cell: min(90px, calc((100vw - 32px) / var(--cols) - 8px), calc((100vh - 80px) / var(--rows) - 8px)); }
   #ui .scene-road { height: 64px; }
   #ui .hud-prompt { top: 64px; padding: 4px 6px 4px 16px; }
@@ -274,6 +294,7 @@ html, body {
   #ui .task-emoji, #ui .task-plus { font-size: 24px; }
   #ui .task-option { min-width: 76px; }
   #ui .trophy { font-size: 56px; }
+  #ui .gift { height: 54vh; font-size: 40vh; }
   #ui .finish-stars { font-size: 28px; }
   #ui .sticker { display: flex; align-items: center; gap: 12px; padding: 6px 18px; }
   #ui .sticker-emoji { font-size: 40px; }

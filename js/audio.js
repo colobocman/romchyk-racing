@@ -122,6 +122,30 @@
     scenes = [];
   }
 
+  audio.stopScenes = stopScenes;
+
+  // Зірки на доріжці: кожна наступна дзвенить нотою вище.
+  const STAR_NOTES = [523, 587, 659, 784, 880, 1047];
+  audio.star = function (n) {
+    if (muted || !ctx) return;
+    audio.wake();
+    const f = STAR_NOTES[Math.min(n, STAR_NOTES.length) - 1];
+    tone({ from: f, dur: 0.28, type: 'triangle', vol: 0.16 });
+    tone({ from: f * 2, dur: 0.4, vol: 0.07, at: 0.03 });
+  };
+
+  // Гавкіт — лише справжній запис: ключі «гав 1» і «гав 2» у js/voice-data.js. Поки їх немає — тиша.
+  audio.bark = function (i) {
+    if (muted || !ctx || !root.voiceData) return;
+    loadClip('гав ' + (i + 1), 0).then(function (buf) {
+      if (!buf || muted) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start();
+    });
+  };
+
   // Довгі звуки зупинок і поліцейської машини: name, скільки секунд.
   audio.scene = function (name, dur) {
     if (muted || !ctx) return;
@@ -143,6 +167,12 @@
         add(tone({ from: 620, to: 930, dur: 0.35, type: 'triangle', vol: 0.11 * k, at: t, out: bed }));
         add(tone({ from: 930, to: 620, dur: 0.35, type: 'triangle', vol: 0.11 * k, at: t + 0.35, out: bed }));
       }
+    } else if (name === 'drone') {    // дзижчання пропелерів
+      [[176, 0], [223, 0.01], [352, 0.02]].forEach(function (d) {
+        for (let t = 0; t < dur; t += 0.4) {
+          add(tone({ from: d[0], to: d[0] * 1.05, dur: 0.44, type: 'sawtooth', vol: 0.028, at: t + d[1], out: bed }));
+        }
+      });
     } else if (name === 'digger') {   // пихкання екскаватора
       for (let t = 0; t < dur; t += 0.16) {
         add(tone({ from: 82, to: 58, dur: 0.12, type: 'sawtooth', vol: 0.06, at: t, out: bed }));
@@ -180,6 +210,16 @@
     } else if (name === 'turbo') {
       noiseBurst(0.7, 0.12);
       tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });
+    } else if (name === 'jump') {     // «боїнг» і свист угору
+      tone({ from: 190, to: 760, dur: 0.45, type: 'triangle', vol: 0.2 });
+      tone({ from: 380, to: 1500, dur: 0.6, vol: 0.05, at: 0.05 });
+    } else if (name === 'land') {
+      noiseBurst(0.18, 0.2);
+      tone({ from: 150, to: 60, dur: 0.22, type: 'triangle', vol: 0.28 });
+    } else if (name === 'gift') {     // коробка відкрилась: переливи вгору
+      [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) {
+        tone({ from: f, dur: 0.35, type: 'triangle', vol: 0.15, at: i * 0.07 });
+      });
     } else if (name === 'pop') {
       tone({ from: 400, to: 900, dur: 0.08, vol: 0.15 });
     } else if (name === 'cone') {
@@ -195,8 +235,12 @@
   // Двигун: дві трохи розстроєні пилки й низький бас крізь фільтр.
   const ENGINE_VOL = 0.045;
 
-  audio.startEngine = function () {
+  // kind: мотоцикл дирчить вище, трактор і пожежна — нижче.
+  const ENGINE_PITCH = { moto: 1.6, tractor: 0.62, fire: 0.75 };
+
+  audio.startEngine = function (kind) {
     if (!ctx || engine) return;
+    const pitch = ENGINE_PITCH[kind] || 1;
     const filter = ctx.createBiquadFilter();
     const out = ctx.createGain();
     filter.type = 'lowpass';
@@ -207,12 +251,12 @@
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = d[0];
-      osc.frequency.value = 48 * d[1];
+      osc.frequency.value = 48 * d[1] * pitch;
       g.gain.value = d[2] * 0.6;
       osc.connect(g);
       g.connect(filter);
       osc.start();
-      return { osc: osc, k: d[1] };
+      return { osc: osc, k: d[1] * pitch };
     });
     filter.connect(out);
     out.connect(bed);

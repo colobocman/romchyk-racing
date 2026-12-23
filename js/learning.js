@@ -18,7 +18,8 @@
       numbers: { level: 0, streak: 0 },
       math:    { level: 0, streak: 0 },
       stars: 0,
-      stickers: []
+      stickers: [],
+      cars: []      // машини, виграні на фініші
     };
   };
 
@@ -204,6 +205,18 @@
     return null;
   };
 
+  // За кожен із перших фінішів — нова машина, а коли всі вже в гаражі, то наліпка.
+  learning.GIFT_CARS = ['moto', 'police', 'fire', 'tractor'];
+  learning.awardGift = function (progress) {
+    const car = learning.GIFT_CARS.filter(function (id) { return progress.cars.indexOf(id) < 0; })[0];
+    if (car) {
+      progress.cars.push(car);
+      return { car: car };
+    }
+    const sticker = learning.awardSticker(progress);
+    return sticker ? { sticker: sticker } : null;
+  };
+
   learning.serialize = function (progress) {
     return JSON.stringify(progress);
   };
@@ -224,6 +237,9 @@
       if (typeof data.stars === 'number' && data.stars >= 0) fresh.stars = Math.round(data.stars);
       if (Array.isArray(data.stickers)) {
         fresh.stickers = data.stickers.filter(function (id) { return typeof id === 'string'; });
+      }
+      if (Array.isArray(data.cars)) {
+        fresh.cars = learning.GIFT_CARS.filter(function (id) { return data.cars.indexOf(id) >= 0; });
       }
       return fresh;
     } catch (e) {

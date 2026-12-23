@@ -24,6 +24,7 @@
   let finishTimer = null;
   let countdown = 0;       // секунд до старту
   let countShown = '';
+  let introOn = false;     // над трасою летить дрон, двигун ще мовчить
   let menuOpen = false;    // у меню безпечно перезавантажитись на нову версію
   let updateReady = false;
 
@@ -105,7 +106,11 @@
     if (text === countShown) return;
     countShown = text;
     screens.showCount(text, text ? 'Тримай палець там, куди їхати' : '');
-    if (text === 'Руш!') { audio.sfx('whistle'); audio.speak('Руш!'); }
+    if (text === 'Руш!') {
+      audio.sfx('whistle');
+      audio.speak('Руш!');
+      if (chosen.carDef.id === 'police' || chosen.carDef.id === 'fire') audio.scene('siren', 2.8);
+    }
     else if (text) { audio.sfx('click'); audio.speak(['', 'Один', 'Два', 'Три'][Number(text)]); }
   }
 
@@ -115,7 +120,8 @@
     screens.show('menu');
   }
 
-  function startRace() {
+  // fresh — трасу щойно вибрали: спершу дрон показує, що на ній чекає.
+  function startRace(fresh) {
     screens.hide();
     r = race.create({
       canvas: canvas,
@@ -134,10 +140,14 @@
     r.setPointerX(null);
     screens.showHUD();
     screens.updateHUD({ stars: progress.stars });
-    audio.startEngine();
-    audio.playMusic(chosen.trackDef.id);
     countdown = isTestMode() ? 0 : COUNT_STEP * 4;
     countShown = '';
+    if (fresh && !isTestMode()) {
+      r.startIntro();
+      introOn = true;
+      audio.scene('drone', 3);
+    } else audio.startEngine(chosen.carDef.id);
+    audio.playMusic(chosen.trackDef.id);
   }
 
   function stopRace() {
@@ -149,6 +159,7 @@
     screens.showCount(null);
     screens.hideHUD();
     countdown = 0;
+    introOn = false;
     r = null;
     if (finishTimer !== null) {
       clearTimeout(finishTimer);
@@ -165,16 +176,19 @@
     r.confetti();
     finishTimer = setTimeout(function () {
       finishTimer = null;
-      const sticker = learning.awardSticker(progress);
+      const gift = learning.awardGift(progress) || {};
       saveProgress();
+      const car = gift.car ? sprites.car(gift.car) : null;
+      if (car) chosen.carDef = car; // на подарунку можна їхати одразу
       screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
       screens.hideHUD();
       screens.show('finish', {
         stars: progress.stars,
-        sticker: sticker
+        sticker: gift.sticker,
+        car: car
       });
-    }, 2000);
+    }, race.DOGS_TIME * 1000);
   }
 
   function initScreens() {
@@ -191,7 +205,7 @@
       },
       onPlayerPicked: function (charDef) {
         chosen.charDef = charDef;
-        screens.show('car');
+        screens.show('car', { cars: progress.cars });
       },
       onCarPicked: function (carDef) {
         chosen.carDef = carDef;
@@ -199,10 +213,10 @@
       },
       onTrackPicked: function (trackDef) {
         chosen.trackDef = trackDef;
-        startRace();
+        startRace(true);
       },
       onAgain: function () {
-        startRace();
+        startRace(false);
       },
       onOtherTrack: function () {
         stopRace();
@@ -229,6 +243,7 @@
 
   function initInput() {
     canvas.addEventListener('pointerdown', function (e) {
+      if (r) r.skipIntro();
       if (steerId !== null) return;
       steerId = e.pointerId;
       if (r) r.setPointerX(pointerRatio(e));
@@ -256,6 +271,7 @@
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = down;
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = down;
     else return;
+    if (r && down) r.skipIntro();
     if (r) r.setKeys(keys.left, keys.right);
   }
 
@@ -281,7 +297,13 @@
     const dt = utils.clamp((ts - lastTime) / 1000, 0, 0.05);
     lastTime = ts;
     if (r) {
-      if (countdown > 0) tickCountdown(dt);
+      if (introOn && !r.intro) { // дрон долетів або його пропустили дотиком
+        introOn = false;
+        audio.stopScenes();
+        audio.startEngine(chosen.carDef.id);
+      }
+      if (r.intro) r.idle(dt);
+      else if (countdown > 0) { r.idle(dt); tickCountdown(dt); }
       else {
         r.update(dt); // r.update вже модулює звук двигуна — тут не дублюємо
         if (r) screens.updateHUD({ distance: r.carZ() / r.length });
@@ -309,7 +331,7 @@
   }
 
   // Файл міг дійти обірваним: тоді помилки мережі немає, але й модуля теж.
-  const ready = utils && learning && root.music && audio && sprites && root.road && root.tracks && race && events && screens;
+  const ready = utils && learning && root.music && audio && sprites && root.road && root.tracks && race && root.toys && events && screens;
   if (typeof document !== 'undefined') {
     if (ready && !(root.isLost && root.isLost())) boot();
     else if (root.fileLost) root.fileLost();

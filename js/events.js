@@ -4,6 +4,7 @@
   const road = (typeof require !== 'undefined') ? require('./road.js') : root.road;
   const learning = (typeof require !== 'undefined') ? require('./learning.js') : root.learning;
   const audio = (typeof require !== 'undefined') ? require('./audio.js') : root.audio;
+  const toys = (typeof require !== 'undefined') ? require('./toys.js') : root.toys;
   const events = {};
 
   const GATE_FRACS = [0.12, 0.25, 0.4, 0.55, 0.72, 0.88];
@@ -77,6 +78,18 @@
       seg.sprites.push({ type: 'scene', offset: 0, scene: ev.scene });
       if (r.scenes) r.scenes.push(ev.scene);
     });
+
+    // Доріжки зірок і трампліни між подіями.
+    if (r.addRamp) toys.place(r, ctrl.events, rng);
+    r.onStar = function (n, full) {
+      learning.awardStar(progress);
+      ui.updateHUD({ stars: progress.stars });
+      if (audio.star) audio.star(n);
+      if (full && n > 2) { // зібрав усю доріжку — трохи турбо
+        audio.sfx('ding');
+        if (r.boost) r.boost(0.7);
+      }
+    };
 
     function praise() {
       return utils.pick(PRAISES, rng);

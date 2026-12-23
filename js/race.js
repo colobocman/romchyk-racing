@@ -177,6 +177,21 @@
     }
   }
 
+  // Стрибок із трампліна: скільки секунд і як високо (світові одиниці).
+  const JUMP_SEC = 1.25;
+  const JUMP_H = 640;
+  const RAMP_HALF = 0.36;   // півширина трампліна, частка півширини дороги
+  function jumpHeight(age) {
+    const k = age / JUMP_SEC;
+    return k <= 0 || k >= 1 ? 0 : 4 * JUMP_H * k * (1 - k);
+  }
+
+  const INTRO_SEC = 3.2;    // проліт дрона
+  const INTRO_SEGS = 135;   // скільки сегментів він пролітає
+  race.DOGS_TIME = 4;       // за скільки секунд після фінішу хаскі вже в машині
+  const DOG_RUN = 2;
+  const DOG_HOP = 0.55;
+
   race.create = function (opts) {
     const canvas = opts.canvas;
     const ctx = (canvas && canvas.getContext) ? canvas.getContext('2d') : null;
@@ -211,6 +226,11 @@
       scenes: [],     // сцени зупинок: події додають їх на свої сегменти
       stopZ: null,    // де машина має спинитись перед сценою
       escort: null,   // поліцейська машина, що їде попереду
+      ramps: [],      // {z, x}: трампліни
+      lift: 0,        // висота машини над дорогою
+      onStar: null,   // (котра в доріжці, чи доріжку зібрано всю)
+      intro: null,    // проліт дрона перед стартом
+      dogs: [],       // хаскі на фініші
       speedCap: 1, // біля воріт події просять їхати повільніше, щоб встигнути прочитати
       boostT: 0
     };
@@ -223,6 +243,47 @@
     r.sendEscort = function (z) {
       r.escort = { z: z, lane: 0.55, x: 0.55, steer: 0, phase: 0, t: 0, speed: Math.max(r.speed, 600),
         charDef: sprites.POLICE_DRIVER, carDef: sprites.POLICE_CAR };
+    };
+
+    r.addRamp = function (segIdx, x) {
+      const seg = r.segments[segIdx];
+      seg.sprites.push({ type: 'ramp', offset: x });
+      r.ramps.push({ z: segIdx * road.SEG_LEN, x: x });
+    };
+
+    let air = null;       // скільки секунд уже летимо
+    let landT = 1;        // скільки минуло від приземлення
+    let peek = 0;         // 0..1: на зупинці камера наїжджає вперед, щоб машина не затуляла сцену
+    let flash = 0;        // білий спалах, коли камера переходить від дрона до машини
+
+    r.startIntro = function () {
+      const last = r.length / road.SEG_LEN;
+      // Летимо над першою зупинкою: видно потяг, поліцію чи екскаватор, які чекають попереду.
+      const first = r.segments.filter(function (s) { return s.sprites.some(function (p) { return p.type === 'scene'; }); })[0];
+      const from = utils.clamp((first ? first.index : last * 0.4) - INTRO_SEGS * 0.55, 0, Math.max(0, last - INTRO_SEGS - 5));
+      r.intro = { t: 0, from: from * road.SEG_LEN, z: from * road.SEG_LEN, x: 0, h: 0 };
+      flyIntro(0);
+    };
+    r.skipIntro = function () {
+      if (!r.intro) return;
+      r.intro = null;
+      flash = 1;
+    };
+    function flyIntro(dt) {
+      const d = r.intro;
+      d.t += dt;
+      const k = d.t / INTRO_SEC;
+      if (k >= 1) { r.skipIntro(); return; }
+      const span = Math.min(INTRO_SEGS * road.SEG_LEN, r.length - d.from - 10 * road.SEG_LEN);
+      d.z = d.from + span * k;
+      d.x = 0.55 * Math.sin(k * 7);
+      d.h = 1500 + 900 * Math.sin(Math.PI * k);
+    }
+    // Гонка ще не почалась: летить дрон або йде відлік.
+    r.idle = function (dt) {
+      t += dt;
+      flash = Math.max(0, flash - dt * 2.5);
+      if (r.intro) flyIntro(dt);
     };
 
     let pointerX = null;
@@ -278,6 +339,90 @@
       o.steer += (utils.clamp(step / Math.max(dt, 1e-6) / 1.4, -1, 1) - o.steer) * Math.min(1, dt * 5);
     }
 
+    function sparkle(n, color) { // іскри навколо машини
+      const w = canvas ? canvas.width : 800;
+      const h = canvas ? canvas.height : 600;
+      const y = h / 2 + road.camDepth / road.CAR_DZ * (road.CAM_HEIGHT - r.lift * 0.6) * h / 2;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        particles.push({
+          x: w / 2 + Math.cos(a) * w * 0.05, y: y - h * 0.08, vx: Math.cos(a) * w * 0.25, vy: Math.sin(a) * h * 0.3 - h * 0.25,
+          size: Math.max(3, h * 0.009) * (0.6 + Math.random()), color: color, life: 0.45 + Math.random() * 0.3
+        });
+      }
+    }
+
+    // Чи заїхав хтось цього кадру на трамплін.
+    function rampHit(from, to, x) {
+      return r.ramps.some(function (p) { return p.z >= from && p.z < to && Math.abs(x - p.x) < RAMP_HALF + 0.14; });
+    }
+
+    function updateJump(dt, from) {
+      landT += dt;
+      if (air !== null) {
+        air += dt;
+        if (air >= JUMP_SEC) {
+          air = null;
+          landT = 0;
+          sparkle(14, '#D7CCC8');
+          if (audio.sfx) audio.sfx('land');
+        }
+      } else if (r.state === 'running' && rampHit(from, r.carZ(), r.playerX)) {
+        air = 0;
+        if (audio.sfx) audio.sfx('jump');
+      }
+      r.lift = air === null ? 0 : jumpHeight(air);
+    }
+
+    function takeStars(from) {
+      const last = Math.floor(r.carZ() / road.SEG_LEN);
+      for (let i = Math.floor(from / road.SEG_LEN); i <= last; i++) {
+        const list = r.segments[i] ? r.segments[i].sprites : [];
+        for (let k = 0; k < list.length; k++) {
+          const s = list[k];
+          if (s.type !== 'star' || s.got || (i + 0.5) * road.SEG_LEN > r.carZ() + road.SEG_LEN) continue;
+          const reach = s.h ? 0.5 : 0.34; // у польоті кермувати важко, тож зірки там ближчі
+          if (Math.abs(r.playerX - s.offset) > reach || (s.h ? r.lift < 200 : r.lift > 260)) continue;
+          s.got = true;
+          s.line.got++;
+          sparkle(5, '#FFEB3B');
+          if (r.onStar) r.onStar(s.line.got, s.line.got === s.line.size);
+        }
+      }
+    }
+
+    // Після фінішу хаскі біжать назустріч і застрибують у машину.
+    function releaseDogs() {
+      r.dogs = sprites.HUSKIES.map(function (dog, i) {
+        return { dog: dog, side: i ? 1 : -1, wait: i * 0.35, t: 0, far: 5200, z: r.carZ() + 5200, x: 0, hop: 0, home: false };
+      });
+    }
+    function updateDogs(dt) {
+      r.dogs.forEach(function (d, i) {
+        d.t += dt;
+        const k = utils.clamp((d.t - d.wait) / DOG_RUN, 0, 1);
+        d.z = r.carZ() + utils.lerp(d.far, 40, k);
+        d.x = utils.clamp(r.playerX, -0.7, 0.7) + d.side * utils.lerp(0.62, 0.3, k) + 0.05 * Math.sin(d.t * 5 + i * 2);
+        const hop = utils.clamp((d.t - d.wait - DOG_RUN) / DOG_HOP, 0, 1);
+        if (hop > 0 && d.hop === 0 && audio.sfx) audio.sfx('jump');
+        d.hop = hop;
+        if (hop >= 1 && !d.home) {
+          d.home = true;
+          sparkle(10, '#F06292');
+          if (audio.sfx) audio.sfx('pop');
+          if (audio.bark) audio.bark(i);
+        }
+      });
+    }
+
+    // Суперник теж підлітає на трампліні.
+    function hopOpponent(o, from, dt) {
+      if (o.air === undefined) o.air = null;
+      if (o.air !== null) { o.air += dt; if (o.air >= JUMP_SEC) o.air = null; }
+      else if (o.speed > 0 && rampHit(from, o.z, o.lane)) o.air = 0;
+      o.lift = o.air === null ? 0 : jumpHeight(o.air);
+    }
+
     function updateEscort(dt) {
       const e = r.escort;
       if (!e) return;
@@ -285,11 +430,13 @@
       // П'ять секунд веде нас, потім мчить уперед за обрій.
       const goal = e.t < 5 ? utils.clamp((r.carZ() + 1700 - e.z) * 2 + r.speed, 0, race.MAX_SPEED * 1.25) : race.MAX_SPEED * 1.6;
       e.speed += utils.clamp(goal - e.speed, -3 * ACCEL * dt, 3 * ACCEL * dt);
+      const from = e.z;
       e.z += e.speed * dt;
       const lane = e.t < 5 ? 0.35 * Math.sin(e.t * 1.6) : 0.5;
       const step = utils.clamp(lane - e.lane, -0.8 * dt, 0.8 * dt);
       e.lane += step;
       e.x = e.lane;
+      hopOpponent(e, from, dt);
       e.steer += (utils.clamp(step / Math.max(dt, 1e-6) / 0.8, -1, 1) - e.steer) * Math.min(1, dt * 5);
       if (e.z > r.playerZ + road.DRAW_DIST * road.SEG_LEN || e.t > 15 || e.z > (r.segments.length - 3) * road.SEG_LEN) r.escort = null;
     }
@@ -300,6 +447,7 @@
       bumpT = Math.max(0, bumpT - dt);
       for (let i = 0; i < r.opponents.length; i++) {
         const o = r.opponents[i];
+        const from = o.z;
         if (r.state === 'paused' && r.stopZ !== null) queueOpponent(o, i % 3, dt);
         else if (r.state !== 'paused') {
           // Суперники то виїжджають уперед, то відстають — є кого обганяти.
@@ -328,11 +476,16 @@
           o.steer += (utils.clamp(step / Math.max(dt, 1e-6) / 0.7, -1, 1) - o.steer) * Math.min(1, dt * 5);
         }
         o.x = o.lane + 0.04 * Math.sin(t + o.phase);
+        hopOpponent(o, from, dt);
       }
     }
 
     r.update = function (dt) {
       t += dt;
+      flash = Math.max(0, flash - dt * 2.5);
+      const fromZ = r.carZ();
+      const wantPeek = r.stopZ !== null && r.stopZ - fromZ < 700 ? 1 : 0;
+      peek += utils.clamp(wantPeek - peek, -1.6 * dt, 1.6 * dt);
       if (r.stopScene) r.stopScene.t += dt;
       r.scenes.forEach(function (s) { if (s.open !== null) s.open += dt; });
       r.boostT = Math.max(0, r.boostT - dt);
@@ -379,10 +532,13 @@
       r.playerZ = Math.min(r.playerZ + r.speed * dt, (r.segments.length - 4) * road.SEG_LEN - road.CAR_DZ);
       if (r.stopZ !== null) r.playerZ = Math.min(r.playerZ, Math.max(r.stopZ - road.CAR_DZ, r.playerZ - r.speed * dt));
 
+      updateJump(dt, fromZ);
+      if (r.state === 'running') takeStars(fromZ);
+
       const cur = road.findSegment(r.segments, r.carZ());
       for (let i = 0; i < cur.sprites.length; i++) {
         const sp = cur.sprites[i];
-        if (sp.key === '🚧' && !sp.hit && Math.abs(sp.offset) < 1 && Math.abs(r.playerX - sp.offset) < 0.3) {
+        if (sp.key === '🚧' && !sp.hit && r.lift < 120 && Math.abs(sp.offset) < 1 && Math.abs(r.playerX - sp.offset) < 0.3) {
           sp.hit = true;
           sp.hitAt = t; // конус смішно відлітає вгору
           sp.dir = r.playerX < sp.offset ? 1 : -1;
@@ -394,11 +550,13 @@
 
       if (r.state === 'running' && r.carZ() >= r.length) {
         r.state = 'finished';
+        releaseDogs();
         if (r.onFinish) r.onFinish();
       }
 
       updateOpponents(dt);
       updateEscort(dt);
+      updateDogs(dt);
 
       const alive = [];
       for (let i = 0; i < particles.length; i++) {
@@ -542,16 +700,22 @@
       return utils.lerp(0.27, 0.185, utils.clamp(W / H - 0.6, 0, 1));
     }
 
-    function drawScene(scene, seg, W, H) {
+    // Та сама точка дороги, що й сегмент, але на dz ближче до камери.
+    function nearOf(seg, W, H) {
       const camY = seg.p1.camera.y;
       const camZ = seg.p1.camera.z;
       const roadX = seg.p1.screen.x - W / 2;
-      function near(dz) { // та сама точка дороги, але на dz ближче до камери
+      return function (dz) {
         const z = Math.max(150, camZ - dz);
         const k = road.camDepth / z;
         return { x: W / 2 + roadX * camZ / z, y: H / 2 - k * camY * H / 2, half: k * road.ROAD_WIDTH * W / 2,
           u: Math.min(W, H) * 0.5 * VIEW / z };
-      }
+      };
+    }
+
+    function drawScene(scene, seg, W, H) {
+      const camZ = seg.p1.camera.z;
+      const near = nearOf(seg, W, H);
       const g = near(0);
       g.near = near;
       g.fade = utils.clamp((camZ - 500) / 400, 0, 1);
@@ -569,6 +733,28 @@
       const s = seg.p1.screen;
       const x = s.x + s.w * sp.offset;
       const near = seg.p1.camera.z;
+      if (sp.type === 'star') {
+        if (sp.got || r.stopScene) return;
+        const fade = utils.clamp((near - 350) / 350, 0, 1);
+        if (fade <= 0) return;
+        const size = s.w * 0.06;
+        ctx.globalAlpha = fade;
+        sprites.drawStar(ctx, x, s.y - s.scale * H / 2 * (sp.h * 0.92 + 40) - size * 1.3, size, t + seg.index * 0.12);
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (sp.type === 'ramp') {
+        const fade = utils.clamp((near - 420) / 300, 0, 1);
+        if (fade <= 0) return;
+        const at = nearOf(seg, W, H);
+        const a = at(0);
+        const b = at(-420);
+        ctx.globalAlpha = fade;
+        sprites.drawRamp(ctx, { x: a.x + a.half * sp.offset, y: a.y, half: a.half * RAMP_HALF },
+          { x: b.x + b.half * sp.offset, y: b.y, half: b.half * RAMP_HALF }, b.half * 0.24, t);
+        ctx.globalAlpha = 1;
+        return;
+      }
       if (sp.type === 'sign' || sp.type === 'finish') {
         // Арка над головою м'яко зникає, коли камера проїжджає крізь неї.
         const fade = utils.clamp((near - 450) / 400, 0, 1);
@@ -602,6 +788,8 @@
       sprites.drawSprite(ctx, sprites.emoji(sp.key, w > 110 ? 256 : 128), x, s.y, w);
     }
 
+    function dogHeight(half, W, H) { return half * carScale(W, H) * 0.62; }
+
     function drawOpponent(o, seg, W, H) {
       const k = (o.z - seg.index * road.SEG_LEN) / road.SEG_LEN;
       const a = seg.p1.screen;
@@ -609,22 +797,41 @@
       if (seg.p1.camera.z < 300) return;
       const half = utils.lerp(a.w, b.w, k);
       const x = utils.lerp(a.x, b.x, k) + half * o.x;
+      if (o.dog) {
+        sprites.drawHusky(ctx, x, utils.lerp(a.y, b.y, k), dogHeight(half, W, H), o.dog, { run: o.t * 15 + o.side, t: o.t });
+        return;
+      }
       const dz = o.z - r.playerZ;
       // Машина ліворуч від камери показує правий борт, на повороті — повертається разом із дорогою.
       const bearing = Math.atan2((x - W / 2) / (a.scale * W / 2), dz);
       const heading = Math.atan(seg.bend / road.SEG_LEN);
       sprites.drawCar(ctx, x, utils.lerp(a.y, b.y, k), half * carScale(W, H), o.carDef, {
-        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, brake: r.state === 'paused' && o !== r.escort, t: t
+        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, lift: (o.lift || 0) * a.scale * H / 2, brake: r.state === 'paused' && o !== r.escort, t: t
       });
     }
 
     function drawPlayer(W, H) {
       const z = road.CAR_DZ;
       const half = road.camDepth / z * road.ROAD_WIDTH * W / 2;
-      const y = H / 2 + road.camDepth / z * road.CAM_HEIGHT * H / 2;
-      const bounce = r.speed > 0 ? Math.sin(t * 22) * H * 0.0015 * (Math.abs(r.playerX) > 1 ? 4 : 1) : 0;
-      sprites.drawCar(ctx, W / 2, y + bounce, half * carScale(W, H), r.carDef, {
-        driver: r.playerChar, steer: steer, brake: r.state === 'paused', boost: r.boostT > 0, t: t
+      const unit = road.camDepth / z * H / 2;
+      const w = half * carScale(W, H);
+      const ground = H / 2 + unit * (road.CAM_HEIGHT + r.lift * CAM_FOLLOW);
+      // Конуси й поліцейський стоять вище за SCENE_LINE екрана: туди машина на зупинці не дістає.
+      const y = ground + utils.easeInOut(peek) * Math.max(0, SCENE_LINE * H - (ground - sprites.carTop(r.carDef) * w));
+      const squash = landT < 0.35 ? Math.sin(landT / 0.35 * Math.PI) * w * 0.05 : 0; // присіла після стрибка
+      const bounce = squash + (r.speed > 0 ? Math.sin(t * 22) * H * 0.0015 * (Math.abs(r.playerX) > 1 ? 4 : 1) : 0);
+      sprites.drawCar(ctx, W / 2, y + bounce, w, r.carDef, {
+        driver: r.playerChar, steer: steer, brake: r.state === 'paused', boost: r.boostT > 0, t: t, lift: r.lift * unit
+      });
+      const seat = sprites.seat(r.carDef);
+      r.dogs.forEach(function (d) { // хаскі стрибає з дороги на своє місце
+        if (d.hop <= 0) return;
+        const k = utils.easeInOut(d.hop);
+        const fromX = W / 2 + half * (d.x - r.playerX);
+        const h = dogHeight(half, W, H);
+        sprites.drawHusky(ctx, utils.lerp(fromX, W / 2 + d.side * seat.x * w, k),
+          y + bounce - utils.lerp(0, seat.y * w, k) - Math.sin(Math.PI * d.hop) * h * 0.9, h, d.dog,
+          { sit: d.home, run: 1.3, t: t, shadow: seat.y === 0 && d.home });
       });
     }
 
@@ -641,6 +848,9 @@
         ctx.stroke();
       }
     }
+
+    const SCENE_LINE = 0.75;
+    const CAM_FOLLOW = 0.4; // у стрибку камера трохи піднімається за машиною
 
     r.draw = function () {
       if (!ctx) return;
@@ -679,10 +889,12 @@
       ctx.fillStyle = pal.ground;
       ctx.fillRect(0, horizon, W, H - horizon);
 
-      const baseSeg = road.findSegment(r.segments, r.playerZ);
-      const basePercent = (r.playerZ % road.SEG_LEN) / road.SEG_LEN;
-      const camY = road.camY(r.segments, r.playerZ);
-      const camX = r.playerX * road.ROAD_WIDTH;
+      const fly = r.intro; // камера дрона або камера за машиною
+      const camZ = fly ? fly.z : r.playerZ;
+      const baseSeg = road.findSegment(r.segments, camZ);
+      const basePercent = (camZ % road.SEG_LEN) / road.SEG_LEN;
+      const camY = fly ? smoothY(camZ) + road.CAM_HEIGHT + fly.h : road.camY(r.segments, camZ) + r.lift * CAM_FOLLOW;
+      const camX = (fly ? fly.x : r.playerX) * road.ROAD_WIDTH;
       let maxY = H;
       let x = 0;
       let dx = -(baseSeg.curve * basePercent);
@@ -691,8 +903,8 @@
         const segIdx = baseSeg.index + n;
         if (segIdx >= r.segments.length) break; // не «загортаємо» трасу — дорога чесно закінчується
         const seg = r.segments[segIdx];
-        road.project(seg.p1, camX - x, camY, r.playerZ, W, H);
-        road.project(seg.p2, camX - x - dx, camY, r.playerZ, W, H);
+        road.project(seg.p1, camX - x, camY, camZ, W, H);
+        road.project(seg.p2, camX - x - dx, camY, camZ, W, H);
         x += dx;
         dx += seg.curve;
         seg.bend = dx;
@@ -712,7 +924,7 @@
 
       // Предмети від дальніх до ближніх; машина гравця — на своєму місці в цьому порядку.
       const carSeg = Math.floor(r.carZ() / road.SEG_LEN);
-      const rivals = r.opponents.concat(r.escort || []).sort(function (a, b) { return b.z - a.z; });
+      const rivals = fly ? [] : r.opponents.concat(r.escort || [], r.dogs.filter(function (d) { return d.hop <= 0; })).sort(function (a, b) { return b.z - a.z; });
       for (let n = road.DRAW_DIST - 1; n >= 1; n--) {
         const segIdx = baseSeg.index + n;
         if (segIdx >= r.segments.length) continue;
@@ -730,7 +942,7 @@
           for (let i = 0; i < mine.length; i++) drawOpponent(mine[i], seg, W, H);
           ctx.restore();
         }
-        if (segIdx === carSeg) drawPlayer(W, H);
+        if (segIdx === carSeg && !fly) drawPlayer(W, H);
       }
 
       if (r.boostT > 0) drawSpeedLines(W, H);
@@ -742,7 +954,23 @@
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
       }
       ctx.globalAlpha = 1;
+      if (fly) {
+        const k = fly.t / INTRO_SEC;
+        const dw = Math.min(W, H) * 0.42;
+        sprites.drawDrone(ctx, W / 2 + Math.sin(k * 7 + 0.9) * W * 0.12, H * 0.36 + Math.sin(t * 5) * H * 0.012, dw, t, Math.cos(k * 7 + 0.9) * 0.16);
+      }
+      const white = Math.max(flash, fly ? 1 - (INTRO_SEC - fly.t) / 0.2 : 0);
+      if (white > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, white).toFixed(3) + ')';
+        ctx.fillRect(0, 0, W, H);
+      }
     };
+    // Дрон не повторює кожен горбик, а пливе над ними.
+    function smoothY(z) {
+      let y = 0;
+      for (let i = 0; i < 9; i++) y += road.yAt(r.segments, z + i * 3 * road.SEG_LEN);
+      return y / 9;
+    }
 
     return r;
   };
