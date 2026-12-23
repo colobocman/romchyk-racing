@@ -308,7 +308,12 @@
     requestAnimationFrame(frame);
   }
 
-  if (typeof document !== 'undefined') boot();
+  // Файл міг дійти обірваним: тоді помилки мережі немає, але й модуля теж.
+  const ready = utils && learning && root.music && audio && sprites && root.road && root.tracks && race && events && screens;
+  if (typeof document !== 'undefined') {
+    if (ready && !(root.isLost && root.isLost())) boot();
+    else if (root.fileLost) root.fileLost();
+  }
 
   root.main = main;
   if (typeof module !== 'undefined' && module.exports) module.exports = main;

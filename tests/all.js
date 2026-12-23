@@ -10,3 +10,4 @@ require('./events.test.js');
 require('./screens.test.js');
 require('./pwa.test.js');
 require('./voice.test.js');
+require('./guard.test.js');
