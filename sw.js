@@ -1,4 +1,4 @@
-const CACHE = 'rg-v10';
+const CACHE = 'rg-v11';
 const FILES = [
   './',
   './index.html',
@@ -39,7 +39,8 @@ self.addEventListener('activate', function (e) {
     caches.keys()
       .then(function (keys) {
         hadVoice = keys.some(function (k) { return /^rg-v[1-4]$/.test(k); });
-        return Promise.all(keys.filter(function (k) { return k !== CACHE; })
+        // Сусідні ігри живуть на тій самій адресі: чистимо лише свої старі кеші.
+        return Promise.all(keys.filter(function (k) { return k.indexOf('rg-') === 0 && k !== CACHE; })
           .map(function (k) { return caches.delete(k); }));
       })
       .then(function () { return self.clients.claim(); })

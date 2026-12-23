@@ -32,4 +32,5 @@ const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const used = Array.from(page.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)).map(function (x) { return './' + x[1]; });
 check('усі скрипти й стилі сторінки в кеші', used.length > 10 && used.every(function (f) { return files.indexOf(f) >= 0; }));
 
+check('чистить лише свої кеші', /k\.indexOf\('rg-'\) === 0 && k !== CACHE/.test(sw));
 done();
