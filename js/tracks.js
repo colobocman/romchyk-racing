@@ -120,6 +120,11 @@
     }
   ];
 
+  // Траса наступного рівня: по колу.
+  tracks.next = function (track) {
+    return tracks.TRACKS[(tracks.TRACKS.indexOf(track) + 1) % tracks.TRACKS.length];
+  };
+
   root.tracks = tracks;
   if (typeof module !== 'undefined' && module.exports) module.exports = tracks;
 })(typeof window !== 'undefined' ? (window.RG = window.RG || {}) : {});

@@ -19,7 +19,8 @@
       math:    { level: 0, streak: 0 },
       stars: 0,
       stickers: [],
-      cars: []      // машини, виграні на фініші
+      cars: [],     // машини, виграні на фініші
+      races: 0      // скільки гонок доїхав; наступний рівень = races + 1
     };
   };
 
@@ -205,16 +206,19 @@
     return null;
   };
 
-  // За кожен із перших фінішів — нова машина, а коли всі вже в гаражі, то наліпка.
+  // Кожен фініш дає машину для наступного рівня: спершу ще не виграні, а коли всі
+  // вже в гаражі — наступну по колу після тієї, на якій їхали, і до неї наліпку.
   learning.GIFT_CARS = ['moto', 'police', 'fire', 'tractor'];
-  learning.awardGift = function (progress) {
-    const car = learning.GIFT_CARS.filter(function (id) { return progress.cars.indexOf(id) < 0; })[0];
-    if (car) {
-      progress.cars.push(car);
-      return { car: car };
+  learning.CAR_ORDER = ['race', 'jeep', 'buggy', 'pickup', 'cabrio', 'bolid'].concat(learning.GIFT_CARS);
+  learning.awardGift = function (progress, carId) {
+    progress.races++;
+    const won = learning.GIFT_CARS.filter(function (id) { return progress.cars.indexOf(id) < 0; })[0];
+    if (won) {
+      progress.cars.push(won);
+      return { car: won, sticker: null };
     }
-    const sticker = learning.awardSticker(progress);
-    return sticker ? { sticker: sticker } : null;
+    const order = learning.CAR_ORDER;
+    return { car: order[(order.indexOf(carId) + 1) % order.length], sticker: learning.awardSticker(progress) };
   };
 
   learning.serialize = function (progress) {
@@ -241,6 +245,9 @@
       if (Array.isArray(data.cars)) {
         fresh.cars = learning.GIFT_CARS.filter(function (id) { return data.cars.indexOf(id) >= 0; });
       }
+      // Старе збереження гонок не рахувало, але за кожну давало машину або наліпку.
+      fresh.races = typeof data.races === 'number' && data.races >= 0
+        ? Math.round(data.races) : fresh.cars.length + fresh.stickers.length;
       return fresh;
     } catch (e) {
       return fresh;

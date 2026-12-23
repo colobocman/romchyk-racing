@@ -120,8 +120,8 @@
     screens.show('menu');
   }
 
-  // fresh — трасу щойно вибрали: спершу дрон показує, що на ній чекає.
-  function startRace(fresh) {
+  // Спершу дрон показує, що чекає на трасі; дотик його пропускає.
+  function startRace() {
     screens.hide();
     r = race.create({
       canvas: canvas,
@@ -142,10 +142,11 @@
     screens.updateHUD({ stars: progress.stars });
     countdown = isTestMode() ? 0 : COUNT_STEP * 4;
     countShown = '';
-    if (fresh && !isTestMode()) {
+    if (!isTestMode()) {
       r.startIntro();
       introOn = true;
       audio.scene('drone', 3);
+      screens.showPrompt('Рівень ' + (progress.races + 1) + ': ' + chosen.trackDef.name, chosen.trackDef.emoji);
     } else audio.startEngine(chosen.carDef.id);
     audio.playMusic(chosen.trackDef.id);
   }
@@ -176,17 +177,18 @@
     r.confetti();
     finishTimer = setTimeout(function () {
       finishTimer = null;
-      const gift = learning.awardGift(progress) || {};
+      const gift = learning.awardGift(progress, chosen.carDef.id);
       saveProgress();
-      const car = gift.car ? sprites.car(gift.car) : null;
-      if (car) chosen.carDef = car; // на подарунку можна їхати одразу
+      chosen.carDef = sprites.car(gift.car); // наступний рівень — уже на цій машині
       screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
       screens.hideHUD();
       screens.show('finish', {
         stars: progress.stars,
         sticker: gift.sticker,
-        car: car
+        car: chosen.carDef,
+        level: progress.races + 1,
+        track: root.tracks.next(chosen.trackDef)
       });
     }, race.DOGS_TIME * 1000);
   }
@@ -213,10 +215,12 @@
       },
       onTrackPicked: function (trackDef) {
         chosen.trackDef = trackDef;
-        startRace(true);
+        startRace();
       },
-      onAgain: function () {
-        startRace(false);
+      onNextLevel: function (trackDef) {
+        chosen.trackDef = trackDef;
+        startRace();
+        audio.speak(trackDef.name);
       },
       onOtherTrack: function () {
         stopRace();
@@ -300,6 +304,7 @@
       if (introOn && !r.intro) { // дрон долетів або його пропустили дотиком
         introOn = false;
         audio.stopScenes();
+        screens.hidePrompt();
         audio.startEngine(chosen.carDef.id);
       }
       if (r.intro) r.idle(dt);

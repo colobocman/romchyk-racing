@@ -44,7 +44,7 @@
     onPlayerPicked: function (ch) { log('onPlayerPicked: ' + ch.name); },
     onCarPicked: function (car) { log('onCarPicked: ' + car.label); },
     onTrackPicked: function (tr) { log('onTrackPicked: ' + tr.name); },
-    onAgain: function () { log('onAgain'); },
+    onNextLevel: function (tr) { log('onNextLevel: ' + tr.name); },
     onOtherTrack: function () { log('onOtherTrack'); },
     onHome: function () { log('onHome'); },
     onMuteToggle: function () { RG.audio.setMuted(!RG.audio.isMuted()); log('onMuteToggle'); }
@@ -54,7 +54,7 @@
     RG.screens.show('finish', {
       stars: 7,
       sticker: { id: 'demo', emoji: '🏎️', label: 'Гоночна машинка' },
-      charName: 'Ромчик'
+      car: RG.sprites.car('tractor'), level: 5, track: RG.tracks.TRACKS[1]
     });
   }
   function showCount() {

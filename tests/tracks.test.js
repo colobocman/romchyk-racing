@@ -111,4 +111,6 @@ tracks.TRACKS.forEach(function (t) {
   });
 });
 
+check('next: наступна траса по колу', tracks.TRACKS.map(function (t) { return tracks.next(t).id; }).join() === 'sea,city,mountains');
+
 done();

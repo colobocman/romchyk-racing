@@ -549,35 +549,33 @@
       conf.appendChild(p);
     }
     s.appendChild(conf);
-    if (!data.car) s.appendChild(el('div', 'trophy', '🏆'));
-    s.appendChild(el('h2', 'title', data.car ? '🏆 Перемога!' : 'Перемога!'));
-    s.appendChild(el('div', 'finish-stars', '⭐ ' + (data.stars || 0)));
+    s.appendChild(el('h2', 'title', '🏆 Перемога!'));
+    const got = el('div', 'finish-got');
+    got.appendChild(el('div', 'finish-stars', '⭐ ' + (data.stars || 0)));
     root.audio.speak(SAY.win);
     if (data.sticker) {
       const st = el('div', 'sticker');
-      st.appendChild(el('div', 'sticker-emoji', data.sticker.emoji));
-      st.appendChild(el('div', 'sticker-label', 'Нова наліпка!'));
-      st.appendChild(el('div', 'sticker-name', data.sticker.label));
-      s.appendChild(st);
+      st.appendChild(el('span', 'sticker-emoji', data.sticker.emoji));
+      st.appendChild(el('span', 'sticker-label', SAY.sticker));
+      got.appendChild(st);
       root.audio.speak(SAY.sticker, true);
       root.audio.speak(data.sticker.label, true);
     }
-    const row = el('div', 'btn-row');
-    if (data.car) {
-      s.appendChild(buildGift(data.car, function () { row.classList.remove('waiting'); }));
-      row.classList.add('waiting'); // кнопки з'являться, коли машина виїде з коробки
-    }
-    const again = el('button', 'btn' + (data.car ? ' btn-go' : ''), data.car ? 'Поїхали! ▶' : 'Ще раз!');
-    again.addEventListener('click', function () {
+    s.appendChild(got);
+    // У коробці — машина для наступного рівня. Кнопки з'являться, коли вона виїде.
+    const row = el('div', 'btn-row waiting');
+    s.appendChild(buildGift(data.car, function () { row.classList.remove('waiting'); }));
+    const go = el('button', 'btn btn-go', data.track.emoji + ' Рівень ' + data.level + ' ▶');
+    go.addEventListener('click', function () {
       root.audio.sfx('click');
-      if (cb.onAgain) cb.onAgain();
+      if (cb.onNextLevel) cb.onNextLevel(data.track);
     });
     const other = el('button', 'btn', 'Інша траса');
     other.addEventListener('click', function () {
       root.audio.sfx('click');
       if (cb.onOtherTrack) cb.onOtherTrack();
     });
-    row.appendChild(again);
+    row.appendChild(go);
     row.appendChild(other);
     s.appendChild(row);
     return s;

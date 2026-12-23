@@ -1,5 +1,6 @@
 const { check, done } = require('./t.js');
 const learning = require('../js/learning.js');
+const sprites = require('../js/sprites.js');
 
 function seqRng(values) {
   let i = 0;
@@ -136,20 +137,28 @@ const partial = learning.deserialize('{"stars": 5}');
 check('deserialize: часткові дані merge з дефолтами', partial.stars === 5 && partial.numbers.level === 0 && Array.isArray(partial.stickers));
 check('deserialize: level клемп до MAX', learning.deserialize('{"letters":{"level":99,"streak":0}}').letters.level === 7);
 
-// --- гараж: машина за кожен із перших чотирьох фінішів ---
+// --- фініш: машина для наступного рівня ---
 const gar = learning.createProgress();
 const gifts = [];
-for (let i = 0; i < 6; i++) gifts.push(learning.awardGift(gar));
-check('подарунки: 4 машини по порядку, далі наліпки',
-  gifts.map(function (x) { return x.car || 'наліпка ' + x.sticker.id; }).join() === 'moto,police,fire,tractor,наліпка race,наліпка jeep');
+let ride = 'jeep';
+for (let i = 0; i < 16; i++) { const g = learning.awardGift(gar, ride); gifts.push(g); ride = g.car; }
+check('машини: 4 подарунки, далі вся решта по колу', gifts.map(function (g) { return g.car; }).join() ===
+  'moto,police,fire,tractor,race,jeep,buggy,pickup,cabrio,bolid,moto,police,fire,tractor,race,jeep');
+check('наступна машина завжди інша', gifts.every(function (g, i) { return g.car !== (i ? gifts[i - 1].car : 'jeep'); }));
+check('CAR_ORDER — усі машини гри', learning.CAR_ORDER.slice().sort().join() ===
+  sprites.CAR_TYPES.concat(sprites.GIFT_CARS).map(function (c) { return c.id; }).sort().join());
+check('наліпки — коли гараж повний', gifts.slice(0, 4).every(function (g) { return !g.sticker; }) && gifts[4].sticker.id === 'race' && gar.stickers.length === 12);
+check('рахує гонки', gar.races === 16);
 const gar2 = learning.deserialize(learning.serialize(gar));
-check('гараж переживає перезавантаження', gar2.cars.join() === 'moto,police,fire,tractor' && gar2.stickers.join() === 'race,jeep');
+check('гараж і рівень переживають перезавантаження', gar2.cars.join() === 'moto,police,fire,tractor' && gar2.stickers.length === 12 && gar2.races === 16);
 const old = learning.deserialize('{"v":1,"letters":{"level":2,"streak":1},"numbers":{"level":1,"streak":0},"math":{"level":0,"streak":0},"stars":57,"stickers":["race","jeep","taxi"]}');
 check('старий прогрес: зірки, рівні й наліпки на місці, гараж порожній', old.stars === 57 && old.letters.level === 2 && old.stickers.length === 3 && old.cars.length === 0);
-check('старий гравець теж дістає мотоцикл першим', learning.awardGift(old).car === 'moto');
+check('старий прогрес: гонки пораховано з подарунків', old.races === 3 && learning.deserialize('{"cars":["moto","police"],"stickers":["race"],"races":"x"}').races === 3);
+check('старий гравець теж дістає мотоцикл першим', learning.awardGift(old, 'race').car === 'moto');
 check('чужі й повторні id у гаражі відкидаються', learning.deserialize('{"cars":["moto","ufo","moto",5]}').cars.join() === 'moto');
 const full = learning.createProgress();
-for (let i = 0; i < 28; i++) learning.awardGift(full);
-check('усе зібрано: подарунка немає, гра не падає', learning.awardGift(full) === null);
+for (let i = 0; i < 28; i++) learning.awardGift(full, 'race');
+const more = learning.awardGift(full, 'bolid');
+check('усе зібрано: машина є й далі, наліпки немає', more.car === 'moto' && more.sticker === null);
 
 done();
