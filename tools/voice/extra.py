@@ -36,6 +36,17 @@ MENU = {
 TAKES = {name: text.split('|') for group in (STORY, CHEER, TASK, MENU) for name, text in group.items()}
 STYLE = {**{k: 'A' for k in STORY}, **{k: 'B' for k in CHEER}, **{k: 'A' for k in TASK}, **{k: 'A' for k in MENU}}
 
+# Що вписувати в Style у AI Studio (модель Gemini 3.8 Flash TTS, голос Leda).
+TAIL = (' Native Ukrainian pronunciation, very clear, correct word stress. Every line is a separate recording for a game, '
+        'not a list: say each line with the same full emotion, then stay silent for two full seconds before the next line. '
+        'Lines ending with dots are unfinished and lead into the next word.')
+STYLES = {
+    'A': 'Cheerful young presenter of a Ukrainian TV show for small children. Warm, smiling, playful, lively and full of joy, unhurried.' + TAIL,
+    'B': 'Thrilled, very excited cartoon race commentator for small children. Bright, energetic, laughing with delight, big melodic intonation, never shouting.' + TAIL,
+}
+# 15 фраз у extra.json замінено вручну після перевірки розпізнавачем (P4 і P5 нарізались зі зсувом):
+# якщо пакувати наново, перевір записи так само.
+
 
 def pack(src, dst):
     data = {}
