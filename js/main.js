@@ -177,6 +177,7 @@
     r.confetti();
     finishTimer = setTimeout(function () {
       finishTimer = null;
+      if (root.stats) root.stats.level(chosen.carDef.label);
       const gift = learning.awardGift(progress, chosen.carDef.id);
       saveProgress();
       chosen.carDef = sprites.car(gift.car); // наступний рівень — уже на цій машині

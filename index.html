@@ -59,6 +59,7 @@
       window.setTimeout(function () {
         const s = document.createElement('script');
         s.src = src;
+        if (/stats\.js/.test(src)) s.setAttribute('data-game', 'romchyk-racing');
         document.head.appendChild(s);
       }, Math.min(30000, 2000 * Math.pow(2, voiceTry++)));
     }
@@ -67,7 +68,7 @@
       const t = e.target;
       if (!t || !t.tagName) return; // помилка в коді, а не загублений файл
       if (t.tagName === 'SCRIPT') {
-        if (/voice-data\.js/.test(t.src)) retryVoice(t.src);
+        if (/(voice-data|stats)\.js/.test(t.src)) retryVoice(t.src);
         else RG.fileLost();
       } else if (t.tagName === 'LINK' && t.rel === 'stylesheet') RG.fileLost();
     }, true);
@@ -91,6 +92,7 @@
   <div id="ui"></div>
   <!-- 2 МБ записів голосу: async, щоб гра відкривалась, не чекаючи на них -->
   <script src="js/voice-data.js" async></script>
+  <script src="js/stats.js" data-game="romchyk-racing"></script>
   <script src="js/utils.js"></script>
   <script src="js/learning.js"></script>
   <script src="js/music.js"></script>

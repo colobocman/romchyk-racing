@@ -21,7 +21,7 @@ check('sw cache name rg-vN', /const CACHE = 'rg-v\d+';/.test(sw));
 const m = sw.match(/const FILES = \[([\s\S]*?)\];/);
 check('sw FILES array present', !!m);
 const files = m ? m[1].match(/'([^']+)'/g).map(function (s) { return s.slice(1, -1); }) : [];
-check('sw FILES has 21 entries', files.length === 21);
+check('sw FILES has 22 entries', files.length === 22);
 files.forEach(function (f) {
   const rel = f === './' ? 'index.html' : f;
   check('cached file exists: ' + f, fs.existsSync(path.join(root, rel)));

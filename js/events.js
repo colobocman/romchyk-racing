@@ -124,6 +124,14 @@
       ev.signs = null;
     }
 
+    // Журнал для батьків: що питали й чи вийшло з першого разу.
+    function note(ev, correct) {
+      if (!root.stats) return;
+      const math = ev.task.skill === 'math';
+      root.stats.answer(math ? 'math' : ev.task.skill === 'letters' ? 'letter' : 'number',
+        math ? ev.task.prompt.replace(' = ?', '') : rightText(ev), correct);
+    }
+
     function passGate(ev) {
       ev.done = true;
       r.speedCap = 1;
@@ -133,6 +141,7 @@
       ev.signs.forEach(function (s, i) { s.state = ev.task.options[i].correct ? 'good' : 'bad'; });
       if (ui.showToast) ui.showToast(rightText(ev), correct);
       learning.applyAnswer(progress, ev.task.skill, correct);
+      note(ev, correct);
       if (correct) {
         audio.sfx('ding');
         audio.sfx('turbo');
@@ -244,6 +253,7 @@
       if (!ev.answered) {
         ev.answered = true;
         learning.applyAnswer(progress, ev.task.skill, correct);
+        note(ev, correct);
       }
       if (correct) {
         audio.sfx('ding');
