@@ -1,4 +1,4 @@
-const CACHE = 'rg-v15';
+const CACHE = 'rg-v16';
 const FILES = [
   './',
   './index.html',

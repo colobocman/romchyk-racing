@@ -271,7 +271,18 @@
   home.id = 'homeBtn';
   home.href = '../romchyk-games/';
   home.setAttribute('aria-label', 'Усі ігри');
-  ['pointerdown', 'click'].forEach(function (n) { home.addEventListener(n, function (e) { e.stopPropagation(); }); });
+  home.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  home.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (navigator.onLine !== false || !window.caches) return;
+    // Без інтернету меню відкриється, лише якщо його вже відкривали: інакше була б сторінка помилки.
+    e.preventDefault();
+    caches.match(home.href).then(function (r) {
+      if (r) { location.href = home.href; return; }
+      home.textContent = '📶';
+      setTimeout(function () { home.textContent = '🏠'; }, 1500);
+    });
+  });
   const show = function () { btn.style.display = home.style.display = inMenu() ? 'block' : 'none'; };
   show();
   setInterval(show, 300);
