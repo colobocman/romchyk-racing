@@ -22,12 +22,12 @@ function hillHeights(t) {
 }
 
 // --- загальна структура ---
-check('TRACKS is an array of 3 tracks',
-  Array.isArray(tracks.TRACKS) && tracks.TRACKS.length === 3);
-check('track ids in order mountains,sea,city',
-  tracks.TRACKS.map(function (t) { return t.id; }).join(',') === 'mountains,sea,city');
-check('track names in order Гори,Море,Місто',
-  tracks.TRACKS.map(function (t) { return t.name; }).join(',') === 'Гори,Море,Місто');
+check('TRACKS is an array of 6 tracks',
+  Array.isArray(tracks.TRACKS) && tracks.TRACKS.length === 6);
+check('track ids in order',
+  tracks.TRACKS.map(function (t) { return t.id; }).join(',') === 'mountains,sea,city,winter,night,space');
+check('track names in order',
+  tracks.TRACKS.map(function (t) { return t.name; }).join(',') === 'Гори,Море,Місто,Зима,Ніч,Космос');
 
 // --- обов'язкові поля і збірка кожної траси ---
 tracks.TRACKS.forEach(function (t) {
@@ -111,6 +111,6 @@ tracks.TRACKS.forEach(function (t) {
   });
 });
 
-check('next: наступна траса по колу', tracks.TRACKS.map(function (t) { return tracks.next(t).id; }).join() === 'sea,city,mountains');
+check('next: наступна траса по колу', tracks.TRACKS.map(function (t) { return tracks.next(t).id; }).join() === 'sea,city,winter,night,space,mountains');
 
 done();

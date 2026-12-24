@@ -407,37 +407,16 @@
       function (car) { if (cb.onCarPicked) cb.onCarPicked(car); }, locked);
   }
 
-  // Міні-прев'ю траси: небо, узбіччя і дорога, що збігається до горизонту, у палітрі траси.
-  function drawTrackPreview(ctx, w, h, tr) {
-    const p = tr.palette;
-    const hor = h * 0.46;
-    const sky = ctx.createLinearGradient(0, 0, 0, hor);
-    sky.addColorStop(0, p.skyTop);
-    sky.addColorStop(1, p.skyBottom);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, hor);
-    ctx.fillStyle = p.ground;
-    ctx.fillRect(0, hor, w, h - hor);
-    ctx.fillStyle = p.road;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.5 - w * 0.06, hor);
-    ctx.lineTo(w * 0.5 + w * 0.06, hor);
-    ctx.lineTo(w * 0.9, h);
-    ctx.lineTo(w * 0.1, h);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = p.lane;
-    ctx.lineWidth = Math.max(2, w * 0.02);
-    ctx.setLineDash([w * 0.05, w * 0.05]);
-    ctx.beginPath();
-    ctx.moveTo(w * 0.5, hor);
-    ctx.lineTo(w * 0.5, h);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.font = Math.round(h * 0.3) + 'px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tr.emoji, w * 0.5, hor * 0.5);
+  // Картинка траси — справжній кадр гонки: дорога, узбіччя й машинка саме такі, як будуть.
+  // Випадковість щоразу та сама, тож картка завжди показує той самий гарний краєвид.
+  function drawTrackPicture(canvas, tr) {
+    let seed = tr.shot ? tr.shot[1] : 7;
+    const r = root.race.create({
+      canvas: canvas, trackDef: tr, playerChar: root.sprites.CHARACTERS[0], carDef: root.sprites.CAR_TYPES[0],
+      rng: function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+    });
+    r.playerZ = (tr.shot ? tr.shot[0] : 30) * root.road.SEG_LEN;
+    r.draw();
   }
 
   function buildTrack() {
@@ -445,10 +424,10 @@
       function (card, tr) {
         card.classList.add('card-track');
         const cv = document.createElement('canvas');
-        cv.width = 300; cv.height = 220;
-        drawTrackPreview(cv.getContext('2d'), 300, 220, tr);
+        cv.width = 480; cv.height = 330;
+        drawTrackPicture(cv, tr);
         card.appendChild(cv);
-        card.appendChild(el('div', 'card-label', tr.name));
+        card.appendChild(el('div', 'card-label', tr.emoji + ' ' + tr.name));
       },
       function (tr) { return tr.name; },
       function (tr) { if (cb.onTrackPicked) cb.onTrackPicked(tr); });
@@ -565,7 +544,13 @@
     // У коробці — машина для наступного рівня. Кнопки з'являться, коли вона виїде.
     const row = el('div', 'btn-row waiting');
     s.appendChild(buildGift(data.car, function () { row.classList.remove('waiting'); }));
-    const go = el('button', 'btn btn-go', data.track.emoji + ' Рівень ' + data.level + ' ▶');
+    const go = el('button', 'btn btn-go');
+    const next = document.createElement('canvas'); // куди поїдемо далі
+    next.className = 'go-picture';
+    next.width = 240; next.height = 150;
+    drawTrackPicture(next, data.track);
+    go.appendChild(next);
+    go.appendChild(el('span', '', data.track.emoji + ' Рівень ' + data.level + ' ▶'));
     go.addEventListener('click', function () {
       root.audio.sfx('click');
       if (cb.onNextLevel) cb.onNextLevel(data.track);

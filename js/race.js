@@ -4,6 +4,7 @@
   const road = (typeof require !== 'undefined') ? require('./road.js') : root.road;
   const sprites = (typeof require !== 'undefined') ? require('./sprites.js') : root.sprites;
   const audio = (typeof require !== 'undefined') ? require('./audio.js') : root.audio;
+  const worlds = (typeof require !== 'undefined') ? require('./worlds.js') : root.worlds;
   const race = {};
 
   race.MAX_SPEED = road.SEG_LEN * 12;
@@ -23,18 +24,34 @@
     '🏢': 2.4, '🏫': 2, '🏪': 1.7, '🏠': 1.6, '🚦': 0.9
   };
 
-  function decorate(segments, scenery) {
+  function decorate(segments, def, rng) {
+    const scenery = def.scenery;
     if (!scenery || scenery.length === 0) return;
-    let i = utils.randInt(2, 4);
+    const gap = def.gap || [2, 4];
+    const last = {}; // двох однакових поспіль на одному боці не ставимо, хіба що дерева
+    let i = utils.randInt(gap[0], gap[1], rng);
     while (i < segments.length) {
       [-1, 1].forEach(function (side) {
-        const key = utils.pick(scenery);
-        const scale = (SCENERY_SCALE[key] || 1) * (0.85 + Math.random() * 0.35);
+        let key = utils.pick(scenery, rng);
+        if (def.world && key === last[side]) key = utils.pick(scenery, rng);
+        last[side] = key;
+        const scale = (worlds.has(key) ? worlds.scale(key) : SCENERY_SCALE[key] || 1) * (0.85 + rng() * 0.35);
         // Чим більший предмет, тим далі від дороги — щоб не наїжджав на узбіччя.
-        segments[i].sprites.push({ key: key, offset: side * (1.28 + 0.2 * scale + Math.random() * 1.1), scale: scale });
+        segments[i].sprites.push({ key: key, offset: side * (1.28 + 0.2 * scale + rng() * (def.spread || 1.1)), scale: scale });
       });
-      i += utils.randInt(2, 4);
+      i += utils.randInt(gap[0], gap[1], rng);
     }
+  }
+
+  // Стовпчики, ліхтарі й маячки стоять рівним рядом: парами або по черзі ліворуч і праворуч.
+  function placePosts(segments, posts) {
+    (posts || []).forEach(function (p) {
+      for (let i = 6, n = 0; i < segments.length; i += p.every, n++) {
+        (p.pair ? [-1, 1] : [n % 2 ? 1 : -1]).forEach(function (side) {
+          segments[i].sprites.push({ key: p.key, offset: side * p.offset, scale: worlds.scale(p.key), pool: !!p.pool });
+        });
+      }
+    });
   }
 
   // М'які перешкоди: кілька конусів прямо на дорозі (|offset| < 1), щоб
@@ -209,7 +226,8 @@
     const built = road.buildTrack({ layout: layout });
     const laps = built.segments.length; // сегментів до фінішної лінії
     road.addRoad(built.segments, RUNOFF, RUNOFF, RUNOFF, 0, 0);
-    decorate(built.segments, trackDef.scenery);
+    decorate(built.segments, trackDef, opts.rng || Math.random);
+    placePosts(built.segments, trackDef.posts);
     placeCones(built.segments, laps);
     built.segments[laps].sprites.push({ type: 'finish', offset: 0 });
 
@@ -251,6 +269,9 @@
       r.ramps.push({ z: segIdx * road.SEG_LEN, x: x });
     };
 
+    const world = worlds.create(trackDef, r); // свій світ траси або null
+    r.world = world;
+
     let air = null;       // скільки секунд уже летимо
     let landT = 1;        // скільки минуло від приземлення
     let peek = 0;         // 0..1: на зупинці камера наїжджає вперед, щоб машина не затуляла сцену
@@ -284,6 +305,16 @@
       t += dt;
       flash = Math.max(0, flash - dt * 2.5);
       if (r.intro) flyIntro(dt);
+    };
+    // Дотик по сюрпризу (падаюча зірка, НЛО, пінгвін): іскри. Повертає true, лише коли він
+    // у небі: такий дотик — не кермо. x, y — частки екрана.
+    r.tap = function (x, y) {
+      if (!world || !canvas) return false;
+      const hit = world.tap(x * canvas.width, y * canvas.height, Math.min(canvas.width, canvas.height) * 0.13);
+      if (!hit) return false;
+      starBurst(hit.x, hit.y);
+      if (audio.sfx) audio.sfx('gift');
+      return y < 0.45;
     };
 
     let pointerX = null;
@@ -349,6 +380,17 @@
           x: w / 2 + Math.cos(a) * w * 0.05, y: y - h * 0.08, vx: Math.cos(a) * w * 0.25, vy: Math.sin(a) * h * 0.3 - h * 0.25,
           size: Math.max(3, h * 0.009) * (0.6 + Math.random()), color: color, life: 0.45 + Math.random() * 0.3
         });
+      }
+    }
+
+    function starBurst(x, y) { // салют із зірочок навколо сюрпризу
+      const m = Math.min(canvas.width, canvas.height);
+      const colors = ['#FFEB3B', '#FF80AB', '#80DEEA', '#FFFFFF', '#B9F6CA'];
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * Math.PI * 2;
+        const v = m * (0.25 + 0.55 * Math.random());
+        particles.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - m * 0.25,
+          size: m * (0.012 + 0.014 * Math.random()), color: colors[i % colors.length], life: 0.9 + Math.random() * 0.6, star: true });
       }
     }
 
@@ -557,6 +599,7 @@
       updateOpponents(dt);
       updateEscort(dt);
       updateDogs(dt);
+      if (world) world.update(dt, r.carZ());
 
       const alive = [];
       for (let i = 0; i < particles.length; i++) {
@@ -771,6 +814,10 @@
         return;
       }
       const w = s.w * 0.4 * (sp.scale || 1);
+      if (sp.pool && s.w > W * 0.09) { // світло ліхтаря на дорозі
+        const pw = s.w * 1.7;
+        ctx.drawImage(worlds.sprite('pool', 256), s.x + s.w * sp.offset * 0.45 - pw / 2, s.y - pw * 0.1, pw, pw * 0.105);
+      }
       if (sp.key === '🚧') {
         if (r.stopScene) return;
         const cw = s.w * 0.2;
@@ -785,6 +832,7 @@
         return;
       }
       if (x + w / 2 < 0 || x - w / 2 > W) return;
+      if (worlds.has(sp.key)) { worlds.drawSprite(ctx, sp.key, x, s.y, w, t, seg.index, sp.offset); return; }
       sprites.drawSprite(ctx, sprites.emoji(sp.key, w > 110 ? 256 : 128), x, s.y, w);
     }
 
@@ -801,12 +849,16 @@
         sprites.drawHusky(ctx, x, utils.lerp(a.y, b.y, k), dogHeight(half, W, H), o.dog, { run: o.t * 15 + o.side, t: o.t });
         return;
       }
+      if (o.show) { // сюрприз траси
+        world.drawMover(ctx, o, x, utils.lerp(a.y, b.y, k), a.scale * H / 2, o.z - r.playerZ, W, H, t);
+        return;
+      }
       const dz = o.z - r.playerZ;
       // Машина ліворуч від камери показує правий борт, на повороті — повертається разом із дорогою.
       const bearing = Math.atan2((x - W / 2) / (a.scale * W / 2), dz);
       const heading = Math.atan(seg.bend / road.SEG_LEN);
       sprites.drawCar(ctx, x, utils.lerp(a.y, b.y, k), half * carScale(W, H), o.carDef, {
-        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, lift: (o.lift || 0) * a.scale * H / 2, brake: r.state === 'paused' && o !== r.escort, t: t
+        driver: o.charDef, steer: o.steer * 0.7, view: heading - bearing, lift: (o.lift || 0) * a.scale * H / 2, brake: r.state === 'paused' && o !== r.escort, night: trackDef.headlights, t: t
       });
     }
 
@@ -821,7 +873,7 @@
       const squash = landT < 0.35 ? Math.sin(landT / 0.35 * Math.PI) * w * 0.05 : 0; // присіла після стрибка
       const bounce = squash + (r.speed > 0 ? Math.sin(t * 22) * H * 0.0015 * (Math.abs(r.playerX) > 1 ? 4 : 1) : 0);
       sprites.drawCar(ctx, W / 2, y + bounce, w, r.carDef, {
-        driver: r.playerChar, steer: steer, brake: r.state === 'paused', boost: r.boostT > 0, t: t, lift: r.lift * unit
+        driver: r.playerChar, steer: steer, brake: r.state === 'paused', boost: r.boostT > 0, night: trackDef.headlights, t: t, lift: r.lift * unit
       });
       const seat = sprites.seat(r.carDef);
       r.dogs.forEach(function (d) { // хаскі стрибає з дороги на своє місце
@@ -849,6 +901,28 @@
       }
     }
 
+    // Порошинки обабіч дороги в космосі: без землі саме вони показують швидкість.
+    function spaceDust(p, i, H) {
+      const size = Math.max(1, Math.min(H * 0.008, p.w * 0.012));
+      ctx.fillStyle = i % 2 ? '#FFFFFF' : '#9FE8FF';
+      for (let k = 0; k < 4; k++) {
+        ctx.fillRect(p.x + p.w * (k % 2 ? 1 : -1) * (1.6 + 5 * noise(i * 3 + k)), p.y - p.scale * H * 180 * noise(i + k * 9), size, size);
+      }
+    }
+
+    // Світло фар на дорозі: d — скільки сегментів попереду машини. Прямий промінь, що згасає.
+    const BEAM = 26;
+    function headlight(p1, p2, d, W) {
+      if (d < 0 || d > BEAM) return;
+      const color = 'rgba(255,240,170,' + (0.17 * (1 - d / BEAM)).toFixed(3) + ')';
+      for (let k = 1; k > 0.3; k -= 0.2) { // вужчі шари поверх ширших: край м'який
+        const h1 = p1.w * (0.08 + 0.05 * d) * k;
+        const h2 = p2.w * (0.08 + 0.05 * (d + 1)) * k;
+        polygon(W / 2 - h1, p1.y, W / 2 + h1, p1.y, W / 2 + h2, p2.y, W / 2 - h2, p2.y, color);
+      }
+    }
+
+    const WEATHER_AT = 26; // ближче за стільки сегментів сніг уже нічого не закриває
     const SCENE_LINE = 0.75;
     const CAM_FOLLOW = 0.4; // у стрибку камера трохи піднімається за машиною
 
@@ -860,20 +934,23 @@
       const pal = trackDef.palette;
       const horizon = H / 2;
 
-      const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-      sky.addColorStop(0, pal.skyTop);
-      sky.addColorStop(1, pal.skyBottom);
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
+      if (world) world.drawSky(ctx, W, H, bgShift * W / 900, t, !!r.stopScene);
+      else {
+        const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+        sky.addColorStop(0, pal.skyTop);
+        sky.addColorStop(1, pal.skyBottom);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
 
-      const cloud = sprites.emoji('☁️', 128);
-      const cloudW = Math.max(W * 0.08, H * 0.08);
-      for (let i = 0; i < 4; i++) {
-        const span = W + cloudW * 2;
-        const cx = ((((i * 0.27 + 0.1) * W + t * 10 - bgShift * 0.1) % span) + span) % span - cloudW;
-        sprites.drawSprite(ctx, cloud, cx, horizon * (0.3 + 0.15 * (i % 2)), cloudW);
+        const cloud = sprites.emoji('☁️', 128);
+        const cloudW = Math.max(W * 0.08, H * 0.08);
+        for (let i = 0; i < 4; i++) {
+          const span = W + cloudW * 2;
+          const cx = ((((i * 0.27 + 0.1) * W + t * 10 - bgShift * 0.1) % span) + span) % span - cloudW;
+          sprites.drawSprite(ctx, cloud, cx, horizon * (0.3 + 0.15 * (i % 2)), cloudW);
+        }
+        (BACKGROUNDS[trackDef.bg] || drawPeaks)(pal, horizon, W, H, bgShift * W / 900);
       }
-      (BACKGROUNDS[trackDef.bg] || drawPeaks)(pal, horizon, W, H, bgShift * W / 900);
       // Під час запитання на екрані лише те, що треба рахувати: без зайвого потяга й конусів.
       if (trackDef.bgTrain && !r.stopScene) drawFarTrain(horizon, W, H);
       if (trackDef.bgBoats) {
@@ -886,8 +963,11 @@
       }
 
       // Базова заливка землі під горизонтом — щоб за краєм дороги не проступало небо.
-      ctx.fillStyle = pal.ground;
-      ctx.fillRect(0, horizon, W, H - horizon);
+      const floating = !!world && world.whole; // у космосі землі немає: дорога ширяє
+      if (!floating) {
+        ctx.fillStyle = pal.ground;
+        ctx.fillRect(0, horizon, W, H - horizon);
+      }
 
       const fly = r.intro; // камера дрона або камера за машиною
       const camZ = fly ? fly.z : r.playerZ;
@@ -913,19 +993,26 @@
         const p1 = seg.p1.screen;
         const p2 = seg.p2.screen;
         const light = seg.color === 0;
-        ctx.fillStyle = light ? pal.groundAlt : pal.ground;
-        ctx.fillRect(0, p2.y, W, p1.y - p2.y);
+        if (!floating) {
+          ctx.fillStyle = light ? pal.groundAlt : pal.ground;
+          ctx.fillRect(0, p2.y, W, p1.y - p2.y);
+        } else if (segIdx % 3 === 0) spaceDust(p1, segIdx, H);
+        if (trackDef.glow) polygon(p1.x - p1.w * 1.32, p1.y, p1.x + p1.w * 1.32, p1.y, p2.x + p2.w * 1.32, p2.y, p2.x - p2.w * 1.32, p2.y, trackDef.glow);
         polygon(p1.x - p1.w - p1.w / 6, p1.y, p1.x - p1.w, p1.y, p2.x - p2.w, p2.y, p2.x - p2.w - p2.w / 6, p2.y, light ? pal.rumbleA : pal.rumbleB);
         polygon(p1.x + p1.w + p1.w / 6, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x + p2.w + p2.w / 6, p2.y, light ? pal.rumbleA : pal.rumbleB);
-        polygon(p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, light ? pal.road : pal.roadAlt);
+        const rainbow = trackDef.rainbow; // райдужна дорога: кольори плавно міняються вздовж
+        polygon(p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y,
+          rainbow ? rainbow[Math.floor(segIdx / road.RUMBLE) % rainbow.length] : light ? pal.road : pal.roadAlt);
+        if (trackDef.headlights && !fly) headlight(p1, p2, segIdx - r.carZ() / road.SEG_LEN, W);
         if (light) polygon(p1.x - p1.w / 32, p1.y, p1.x + p1.w / 32, p1.y, p2.x + p2.w / 32, p2.y, p2.x - p2.w / 32, p2.y, pal.lane);
         maxY = p2.y;
       }
 
       // Предмети від дальніх до ближніх; машина гравця — на своєму місці в цьому порядку.
       const carSeg = Math.floor(r.carZ() / road.SEG_LEN);
-      const rivals = fly ? [] : r.opponents.concat(r.escort || [], r.dogs.filter(function (d) { return d.hop <= 0; })).sort(function (a, b) { return b.z - a.z; });
+      const rivals = fly ? [] : r.opponents.concat(r.escort || [], world ? world.movers() : [], r.dogs.filter(function (d) { return d.hop <= 0; })).sort(function (a, b) { return b.z - a.z; });
       for (let n = road.DRAW_DIST - 1; n >= 1; n--) {
+        if (n === WEATHER_AT && world) world.drawWeather(ctx, W, H, t, bgShift * W / 900);
         const segIdx = baseSeg.index + n;
         if (segIdx >= r.segments.length) continue;
         const seg = r.segments[segIdx];
@@ -950,6 +1037,7 @@
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         ctx.globalAlpha = Math.min(1, p.life);
+        if (p.star) { sprites.drawStar(ctx, p.x, p.y, p.size * 1.6, t); continue; }
         ctx.fillStyle = p.color;
         ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
       }

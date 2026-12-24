@@ -28,12 +28,41 @@
         'D5 . B4 D5 . G5 - .', 'E5 . B4 E5 . G5 - .', 'E5 . C5 E5 . G5 - A5', 'F#5 - D5 - A4 - - .',
         'D5 . B4 D5 . G5 - .', 'B5 - G5 - E5 - D5 .', 'D5 - F#5 - A5 - F#5 .', 'G5 - D5 - G4 - - .'
       ]
+    },
+    // calm — м'яка мелодія: самі дзвіночки, без шурхоту.
+    winter: { // бубонці на санчатах
+      bpm: 110,
+      calm: true,
+      chords: ['C', 'Am', 'F', 'G', 'C', 'Am', 'G', 'C'],
+      lead: [
+        'G5 . E5 G5 . E5 C5 .', 'A5 . E5 A5 . E5 C5 .', 'F5 . A5 . C6 - A5 .', 'G5 - D5 E5 D5 - B4 .',
+        'G5 . E5 G5 . C6 G5 .', 'A5 - C6 - B5 A5 E5 .', 'D5 E5 F5 G5 B5 - G5 .', 'C6 - G5 - E5 - C5 .'
+      ]
+    },
+    night: { // колискова
+      bpm: 86,
+      calm: true,
+      chords: ['F', 'Dm', 'Bb', 'C', 'F', 'Dm', 'C', 'F'],
+      lead: [
+        'C5 - - A4 C5 - F5 -', 'D5 - - F5 A4 - - .', 'Bb4 - D5 - F5 - D5 .', 'E5 - - D5 C5 - - .',
+        'A5 - - F5 C5 - F5 .', 'F5 - D5 - A4 - - .', 'G4 - C5 - E5 - D5 .', 'C5 - A4 - F4 - - .'
+      ]
+    },
+    space: { // широкі стрибки, ніби без ваги
+      bpm: 98,
+      calm: true,
+      chords: ['Em', 'C', 'G', 'D', 'Em', 'C', 'D', 'G'],
+      lead: [
+        'E5 - B5 - G5 - - .', 'E5 - C6 - G5 - - .', 'D5 - B5 - G5 - A5 B5', 'A5 - - F#5 D5 - - .',
+        'E5 - G5 - B5 - E6 -', 'C6 - G5 - E5 - G5 .', 'F#5 - A5 - D6 - C6 .', 'B5 - G5 - D5 - - .'
+      ]
     }
   };
 
   const CHORDS = {
     C: ['C3', 'E4', 'G4', 'C5'], F: ['F2', 'F4', 'A4', 'C5'], G: ['G2', 'D4', 'G4', 'B4'], D: ['D3', 'D4', 'F#4', 'A4'],
-    Bb: ['Bb2', 'D4', 'F4', 'Bb4'], Dm: ['D3', 'D4', 'F4', 'A4'], Em: ['E3', 'E4', 'G4', 'B4']
+    Bb: ['Bb2', 'D4', 'F4', 'Bb4'], Dm: ['D3', 'D4', 'F4', 'A4'], Em: ['E3', 'E4', 'G4', 'B4'],
+    Am: ['A2', 'E4', 'A4', 'C5']
   };
   const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -58,13 +87,13 @@
     if (beat === 2 || beat === 6) {
       for (let i = 1; i < 4; i++) out.push({ kind: 'pluck', f: music.freq(chord[i]), dur: 0.9 });
     }
-    if (beat % 2 === 1) out.push({ kind: 'hat', dur: 0.3 });
+    if (beat % 2 === 1 && !tune.calm) out.push({ kind: 'hat', dur: 0.3 });
     if (pass < 2) {
       const cells = tune.lead[bar].split(' ');
       if (/^[A-G]/.test(cells[beat])) {
         let len = 1;
         while (cells[beat + len] === '-') len++;
-        out.push({ kind: pass === 0 ? 'lead' : 'bell', f: music.freq(cells[beat]), dur: len });
+        out.push({ kind: tune.calm ? 'soft' : pass === 0 ? 'lead' : 'bell', f: music.freq(cells[beat]), dur: len });
       }
     }
     return out;
@@ -74,7 +103,8 @@
     bass: { type: 'triangle', vol: 0.18 },
     pluck: { type: 'triangle', vol: 0.055 },
     lead: { type: 'square', vol: 0.055 },
-    bell: { type: 'sine', vol: 0.13 }
+    bell: { type: 'sine', vol: 0.13 },
+    soft: { type: 'sine', vol: 0.095 } // той самий дзвіночок для спокійних мелодій, що звучать без перерви
   };
 
   let timer = null;

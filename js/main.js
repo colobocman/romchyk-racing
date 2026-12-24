@@ -19,6 +19,8 @@
   const chosen = { charDef: null, carDef: null, trackDef: null };
   let r = null;
   let steerId = null; // який палець кермує; другий палець чи долоня кермо не збивають
+  let skyId = null;   // палець, що торкнувся сюрпризу в небі: він кермує, лише коли затримався
+  let skyTimer = null;
   const keys = { left: false, right: false };
   let lastTime = 0;
   let finishTimer = null;
@@ -253,6 +255,14 @@
   function initInput() {
     canvas.addEventListener('pointerdown', function (e) {
       if (r) r.skipIntro();
+      if (r && r.tap(pointerRatio(e), e.clientY / window.innerHeight)) { // влучив у зірку чи НЛО в небі
+        skyId = e.pointerId;
+        skyTimer = setTimeout(function () { // палець лишився на екрані — отже, хоче кермувати
+          if (skyId !== null && steerId === null && r) { steerId = skyId; r.setPointerX(pointerRatio(e)); }
+          skyId = null;
+        }, 300);
+        return;
+      }
       if (steerId !== null) return;
       steerId = e.pointerId;
       if (r) r.setPointerX(pointerRatio(e));
@@ -261,6 +271,7 @@
       if (e.pointerId === steerId && r) r.setPointerX(pointerRatio(e));
     });
     function release(e) {
+      if (e.type === 'blur' || e.pointerId === skyId) { clearTimeout(skyTimer); skyId = null; }
       if (e.type !== 'blur' && e.pointerId !== steerId) return;
       steerId = null;
       if (r) r.setPointerX(null);
@@ -342,7 +353,7 @@
   }
 
   // Файл міг дійти обірваним: тоді помилки мережі немає, але й модуля теж.
-  const ready = utils && learning && root.music && audio && sprites && root.road && root.tracks && race && root.toys && events && screens;
+  const ready = utils && learning && root.music && audio && sprites && root.road && root.tracks && root.worlds && race && root.toys && events && screens;
   if (typeof document !== 'undefined') {
     if (ready && !(root.isLost && root.isLost())) boot();
     else if (root.fileLost) root.fileLost();

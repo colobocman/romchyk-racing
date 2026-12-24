@@ -1,4 +1,4 @@
-const CACHE = 'rg-v16';
+const CACHE = 'rg-v17';
 const FILES = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const FILES = [
   './js/sprites.js',
   './js/road.js',
   './js/tracks.js',
+  './js/worlds.js',
   './js/race.js',
   './js/toys.js',
   './js/events.js',

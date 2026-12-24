@@ -1,12 +1,12 @@
-// Журнал гри для батьків. Один і той самий файл у чотирьох іграх (оригінал — romchyk-road/js/stats.js).
+// Журнал гри для батьків. Один і той самий файл у п'яти іграх (оригінал — romchyk-road/js/stats.js).
 // Усе лишається на цьому пристрої: жодних запитів у мережу. Ігри живуть на одній адресі,
-// тож сховище спільне, і екран показує всі чотири разом.
+// тож сховище спільне, і екран показує всі разом.
 (function () {
   'use strict';
   const KEY = 'romchyk-stats', KEEP = 500, IDLE = 60;
   const GAMES = {
     'romchyk-road': ['Намалюй дорогу!', '#1e88e5'], 'romchyk-game': ['Великі Перегони', '#e53935'],
-    'romchyk-racing': ['Гонщик', '#fb8c00'], 'romchyk-farm': ['Весела Ферма', '#43a047']
+    'romchyk-racing': ['Гонщик', '#fb8c00'], 'romchyk-farm': ['Весела Ферма', '#43a047'], 'romchyk-train': ['Веселий потяг', '#8e24aa']
   };
   const tag = document.currentScript && document.currentScript.getAttribute('data-game');
   const game = GAMES[tag] ? tag : 'romchyk-road';

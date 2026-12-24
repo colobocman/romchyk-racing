@@ -483,9 +483,9 @@
     pen.wheel(near, m.wr, m.r, m.t, 0);
 
     const L = m.lights;
-    const red = opts.brake ? '#FF1744' : '#C62828';
+    const red = opts.brake || opts.night ? '#FF1744' : '#C62828';
     if (L) [-1, 1].forEach(function (s) {
-      if (opts.brake) pen.ball(s * (L[0] + L[1]) / 2, (L[2] + L[3]) / 2, L[4], 0.1, 'rgba(255,82,82,0.35)');
+      if (opts.brake || opts.night) pen.ball(s * (L[0] + L[1]) / 2, (L[2] + L[3]) / 2, L[4], 0.1, 'rgba(255,82,82,0.35)');
       pen.back(s * L[0], s * L[1], L[2], L[3], L[4], red, 0.015);
     });
     if (m.plate) pen.back(-0.12, 0.12, m.plate[0], m.plate[1], m.plate[2], '#FAFAFA', 0.01);

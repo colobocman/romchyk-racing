@@ -55,9 +55,14 @@ html, body {
 }
 @supports (height: 100dvh) {
   #ui .cards { --ch: min(200px, calc((100dvh - 200px) / var(--rows) - var(--gap))); }
+  #ui .cards-6 { --ch: min(230px, calc((100dvh - 200px) / var(--rows) - var(--gap))); }
 }
-#ui .cards-3 { --cols: 3; }
-#ui .cards-6 { --cols: 3; --rows: 2; }
+/* Шість трас: картка — велика картинка з назвою на смужці */
+#ui .cards-6 {
+  --cols: 3; --rows: 2;
+  --cw: min(300px, calc((100vw - 32px) / var(--cols) - var(--gap)));
+  --ch: min(230px, calc((100vh - 200px) / var(--rows) - var(--gap)));
+}
 #ui .cards-10 { --cols: 5; --rows: 2; }
 #ui .card-locked { background: rgba(255, 255, 255, 0.55); box-shadow: none; }
 #ui .screen-cards .btn-next.hidden { display: block; visibility: hidden; } /* місце під «Далі» є завжди — картки не стрибають */
@@ -70,6 +75,12 @@ html, body {
 #ui .card.selected { border-color: #FDD835; transform: scale(1.06); }
 #ui .card canvas { flex: 1 1 0; min-height: 0; max-width: 100%; object-fit: contain; }
 #ui .card-label { font-size: clamp(12px, 2.4vmin + 6px, 20px); line-height: 1.1; color: #37474F; }
+#ui .card-track { position: relative; padding: 0; overflow: hidden; }
+#ui .card-track canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#ui .card-track .card-label {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; background: rgba(255, 255, 255, 0.92);
+  font-size: clamp(18px, 3vmin + 6px, 28px); font-weight: bold;
+}
 #ui .card-emoji { font-size: 64px; line-height: 1; }
 /* HUD */
 #ui .hud { position: absolute; inset: 0; pointer-events: none; }
@@ -142,7 +153,8 @@ html, body {
 #ui .btn-row { transition: opacity 0.3s; }
 #ui .btn-row.waiting { opacity: 0; pointer-events: none; }
 #ui .btn-row.waiting .btn { pointer-events: none; }
-#ui .btn-go { background: #E53935; box-shadow: 0 6px 0 #B71C1C; }
+#ui .btn-go { background: #E53935; box-shadow: 0 6px 0 #B71C1C; display: inline-flex; align-items: center; gap: 12px; padding-left: 12px; white-space: nowrap; }
+#ui .go-picture { width: 84px; height: 52px; border-radius: 12px; border: 3px solid #fff; box-sizing: border-box; }
 #ui .btn-go:active { box-shadow: 0 2px 0 #B71C1C; }
 @keyframes gift-wait { 0%, 100% { transform: rotate(-5deg) scale(1); } 50% { transform: rotate(5deg) scale(1.07); } }
 #ui .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -260,7 +272,6 @@ html, body {
   #ui .cards-4 { --cols: 2; --rows: 2; }
   #ui .cards-6 { --cols: 2; --rows: 3; }
   #ui .cards-10 { --cols: 2; --rows: 5; }
-  #ui .cards-3 { --cols: 1; --rows: 3; --cw: min(260px, 70vw); }
   #ui .album-grid { --cols: 4; --rows: 6; }
 }
 @media (max-width: 480px) and (orientation: portrait) {
@@ -269,6 +280,8 @@ html, body {
   #ui .task-emoji, #ui .task-plus { font-size: 30px; }
   #ui .task-options { gap: 10px; }
   #ui .task-option { min-width: 84px; padding: 12px 20px; }
+  #ui .btn-go { font-size: 28px; padding-right: 20px; gap: 10px; }
+  #ui .go-picture { width: 70px; height: 44px; }
 }
 
 /* === Горизонтальний телефон: мало висоти === */
@@ -281,7 +294,8 @@ html, body {
   #ui .btn-big { font-size: 38px; padding: 12px 44px; }
   #ui .btn-corner { min-height: 48px; width: 48px; height: 48px; padding: 0; }
   #ui .cards { --gap: 10px; --ch: min(170px, calc((100vh - 130px) / var(--rows) - var(--gap))); }
-  #ui .cards-6 { --cols: 6; --rows: 1; }
+  #ui .cards-6 { --cw: min(250px, calc((100vw - 32px) / var(--cols) - var(--gap))); --ch: min(150px, calc((100vh - 116px) / var(--rows) - var(--gap))); }
+  #ui .go-picture { width: 70px; height: 42px; }
   #ui .cards-10 { --gap: 8px; }
   #ui .cards-10 .card { padding: 4px; gap: 2px; }
   #ui .album-grid { --cell: min(90px, calc((100vw - 32px) / var(--cols) - 8px), calc((100vh - 80px) / var(--rows) - 8px)); }
