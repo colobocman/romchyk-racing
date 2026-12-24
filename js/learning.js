@@ -5,9 +5,13 @@
 
   learning.LETTER_POOLS = [
     ['Р', 'М', 'А'], ['Т', 'О', 'С', 'І'], ['В', 'Н', 'К', 'У'],
-    ['Д', 'Е', 'И', 'Л'], ['Б', 'Г', 'П', 'З'], ['Ж', 'Ч', 'Ш', 'Х'],
+    ['Д', 'Е', 'И', 'Л', 'П'], ['Б', 'Г', 'З'], ['Ж', 'Ч', 'Ш', 'Х'],
     ['Й', 'Ф', 'Ц', 'Щ', 'Є'], ['Ю', 'Я', 'Ї', 'Ь', 'Ґ']
   ];
+
+  // 16 найуживаніших літер — перші чотири рівні. Далі, серед рідкісних, вони й надалі
+  // випадають щодругого разу, щоб не забувались.
+  learning.POPULAR = learning.LETTER_POOLS.slice(0, 4).reduce(function (a, b) { return a.concat(b); }, []);
 
   learning.MAX_LEVEL = { letters: 7, numbers: 3, math: 3 };
 
@@ -40,7 +44,8 @@
 
   function letterOptions(progress, count, rng) {
     const level = progress.letters.level;
-    const target = utils.pick(learning.LETTER_POOLS[level], rng);
+    const review = level > 3 && rng() < 0.5;
+    const target = utils.pick(review ? learning.POPULAR : learning.LETTER_POOLS[level], rng);
     const pool = cumulativeLetters(level).filter(function (ch) { return ch !== target; });
     const distractors = utils.shuffle(pool, rng).slice(0, count - 1);
     const options = [{ text: target, correct: true }];
@@ -60,7 +65,7 @@
 
   learning.makeGateTask = function (progress, rng) {
     rng = rng || Math.random;
-    if (rng() < 0.5) {
+    if (rng() < 0.6) {
       const count = progress.letters.level === 0 ? 2 : 3;
       const lt = letterOptions(progress, count, rng);
       return {

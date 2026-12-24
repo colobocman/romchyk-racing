@@ -23,7 +23,7 @@ check('mathUnlocked: false на старті', learning.mathUnlocked(p1) === fal
 // --- makeGateTask ---
 const p2 = learning.createProgress();
 const g1 = learning.makeGateTask(p2, seqRng([0.1, 0.5, 0.3, 0.7, 0.2]));
-check('gate: rng<0.5 -> буква', g1.kind === 'letter' && g1.skill === 'letters');
+check('gate: rng<0.6 -> буква', g1.kind === 'letter' && g1.skill === 'letters');
 check('gate: 2 опції букв на рівні 0', g1.options.length === 2);
 check('gate: рівно одна правильна', g1.options.filter((o) => o.correct).length === 1);
 check('gate: опції з пулу рівня 0', g1.options.every((o) => learning.LETTER_POOLS[0].indexOf(o.text) >= 0));
@@ -35,8 +35,21 @@ check('gate: 3 опції букв на рівні 2', g2.options.length === 3);
 const cum = learning.LETTER_POOLS[0].concat(learning.LETTER_POOLS[1], learning.LETTER_POOLS[2]);
 check('gate: дистрактори з кумулятивних пулів', g2.options.every((o) => cum.indexOf(o.text) >= 0));
 check('gate: ціль з поточного пулу', learning.LETTER_POOLS[2].indexOf(g2.options.filter((o) => o.correct)[0].text) >= 0);
+check('перші чотири рівні — 16 найуживаніших літер', learning.POPULAR.slice().sort().join('') === 'ОАНИІВРТЕСКЛУДМП'.split('').sort().join(''));
+[4, 5, 6, 7].forEach((lv) => {
+  const p = learning.createProgress(); p.letters.level = lv;
+  let popular = 0, letters = 0;
+  for (let i = 0; i < 4000; i++) {
+    const g = learning.makeGateTask(p);
+    if (g.kind !== 'letter') continue;
+    letters++;
+    if (learning.POPULAR.indexOf(g.options.filter((o) => o.correct)[0].text) >= 0) popular++;
+  }
+  check('рівень ' + lv + ': найуживаніші літери повертаються щодругого разу', popular / letters > 0.42 && popular / letters < 0.58);
+  check('рівень ' + lv + ': літер трохи більше, ніж цифр', letters > 2200 && letters < 2600);
+});
 const g3 = learning.makeGateTask(p2, seqRng([0.9, 0.4, 0.6, 0.2, 0.8]));
-check('gate: rng>=0.5 -> цифра', g3.kind === 'number' && g3.skill === 'numbers');
+check('gate: rng>=0.6 -> цифра', g3.kind === 'number' && g3.skill === 'numbers');
 check('gate: 2 опції цифр на рівні 0', g3.options.length === 2);
 check('gate: одна правильна цифра', g3.options.filter((o) => o.correct).length === 1);
 check('gate: цифри в діапазоні рівня', g3.options.every((o) => Number(o.text) >= 1 && Number(o.text) <= learning.numberMax(p2.numbers.level)));
