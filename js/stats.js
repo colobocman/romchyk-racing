@@ -266,7 +266,13 @@
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { btn.addEventListener(n, off); });
   btn.addEventListener('click', function (e) { e.stopPropagation(); });
   btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  const show = function () { btn.style.display = inMenu() ? 'block' : 'none'; };
+  // Додому, до вибору всіх ігор.
+  const home = el('a', 'display:none;position:fixed;z-index:60;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.88);font-size:32px;line-height:58px;text-align:center;text-decoration:none;box-shadow:0 4px 0 rgba(0,0,0,.18);-webkit-touch-callout:none;user-select:none;-webkit-user-select:none', '🏠', document.body);
+  home.id = 'homeBtn';
+  home.href = '../romchyk-games/';
+  home.setAttribute('aria-label', 'Усі ігри');
+  ['pointerdown', 'click'].forEach(function (n) { home.addEventListener(n, function (e) { e.stopPropagation(); }); });
+  const show = function () { btn.style.display = home.style.display = inMenu() ? 'block' : 'none'; };
   show();
   setInterval(show, 300);
 

@@ -20,7 +20,7 @@
 
   // Машини-подарунки: по одній за кожен із перших фінішів, саме в такому порядку.
   sprites.GIFT_CARS = [
-    { id: 'moto',    label: 'Мотоцикл',           color: '#E53935', accent: '#FFEB3B', shape: 'moto', say: 'Оце швидкість!' }, // назву ще не начитано
+    { id: 'moto',    label: 'Мотоцикл',           color: '#E53935', accent: '#FFEB3B', shape: 'moto' },
     { id: 'police',  label: 'Поліцейська машина', color: '#FFFFFF', accent: '#1565C0', shape: 'police' },
     { id: 'fire',    label: 'Пожежна машина',     color: '#E53935', accent: '#FFFFFF', shape: 'fire' },
     { id: 'tractor', label: 'Трактор',            color: '#43A047', accent: '#FDD835', shape: 'tractor' }
