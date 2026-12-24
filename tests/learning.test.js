@@ -174,4 +174,13 @@ for (let i = 0; i < 28; i++) learning.awardGift(full, 'race');
 const more = learning.awardGift(full, 'bolid');
 check('усе зібрано: машина є й далі, наліпки немає', more.car === 'moto' && more.sticker === null);
 
+// --- merge: дві вкладки ---
+const mine = learning.createProgress(); mine.stars = 4; mine.stickers = ['race'];
+const kept = mine.letters;
+learning.merge(mine, '{"v":1,"letters":{"level":5,"streak":1},"stars":900,"races":40,"cars":["moto","police"],"stickers":["jeep"]}');
+check('злиття: нічого не губиться', mine.races === 40 && mine.stars === 900 && mine.cars.join() === 'moto,police' && mine.stickers.join() === 'race,jeep' && mine.letters.level === 5);
+check('злиття: об’єкт той самий', mine.letters === kept);
+learning.merge(mine, null);
+check('злиття з порожнім сховищем', mine.races === 40 && mine.letters.level === 5);
+
 done();

@@ -1,4 +1,4 @@
-const CACHE = 'rg-v13';
+const CACHE = 'rg-v14';
 const FILES = [
   './',
   './index.html',
@@ -59,7 +59,7 @@ self.addEventListener('fetch', function (e) {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(e.request).then(function (cached) {
+    caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' }).then(function (cached) {
       if (cached) return cached;
       return fetch(e.request).then(function (res) {
         if (res && res.status === 200) {

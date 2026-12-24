@@ -37,6 +37,7 @@
   }
 
   function saveProgress() {
+    learning.merge(progress, storageGet(PROGRESS_KEY));
     storageSet(PROGRESS_KEY, learning.serialize(progress));
   }
 
@@ -123,6 +124,7 @@
   // Спершу дрон показує, що чекає на трасі; дотик його пропускає.
   function startRace() {
     screens.hide();
+    learning.merge(progress, storageGet(PROGRESS_KEY));
     r = race.create({
       canvas: canvas,
       trackDef: chosen.trackDef,
@@ -175,11 +177,13 @@
     audio.speak('Фініш! Перемога!');
     screens.hidePrompt();
     r.confetti();
+    // Нагороду записуємо одразу: гру можуть закрити, поки хаскі біжать назустріч.
+    learning.merge(progress, storageGet(PROGRESS_KEY));
+    if (root.stats) root.stats.level(chosen.carDef.label);
+    const gift = learning.awardGift(progress, chosen.carDef.id);
+    saveProgress();
     finishTimer = setTimeout(function () {
       finishTimer = null;
-      if (root.stats) root.stats.level(chosen.carDef.label);
-      const gift = learning.awardGift(progress, chosen.carDef.id);
-      saveProgress();
       chosen.carDef = sprites.car(gift.car); // наступний рівень — уже на цій машині
       screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
@@ -281,6 +285,7 @@
   }
 
   function registerServiceWorker() {
+    if (root.stats) root.stats.onClose = function () { if (updateReady && menuOpen) location.reload(); };
     if (!location.protocol.startsWith('http')) return;
     if (!('serviceWorker' in navigator)) return;
     // Нова версія гри вже завантажилась у кеш: у меню оновлюємось одразу, а посеред
@@ -289,7 +294,7 @@
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadOldVersion || updateReady) return;
       updateReady = true;
-      if (menuOpen) location.reload();
+      if (menuOpen && !(root.stats && root.stats.isOpen())) location.reload();
     });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {

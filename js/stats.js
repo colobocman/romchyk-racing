@@ -17,6 +17,14 @@
     d = d && typeof d === 'object' ? d : {};
     if (!Array.isArray(d.log)) d.log = [];           // [гра, коли відкрито, секунд гри, рівнів]
     ['days', 'learn', 'cars'].forEach(function (k) { if (!d[k] || typeof d[k] !== 'object') d[k] = {}; });
+    if (!d.opens || typeof d.opens !== 'object') { // перша версія рахувала входи з журналу, а він обрізається
+      d.opens = {};
+      d.log.forEach(function (r) {
+        d.opens[r[0]] = (d.opens[r[0]] || 0) + 1;
+        const g = (d.days[dayKey(r[1])] || {})[r[0]];
+        if (r[2] && g) g[2] = (g[2] || 0) + 1;
+      });
+    }
     return d;
   }
   // Щоразу читаємо свіже: гра може бути відкрита у двох вкладках.
@@ -32,7 +40,8 @@
   }
 
   // --- запис ---
-  let start = Date.now(), touched = 0, hidden = 0, secs = 0, levels = 0;
+  let start = Date.now(), touched = 0, hidden = 0, secs = 0, levels = 0, counted = '';
+  function opened(d) { d.log.push([game, start, 0, 0]); d.opens[game] = (d.opens[game] || 0) + 1; }
   function flush() {
     if (!secs && !levels) return;
     const s = secs, l = levels;
@@ -41,15 +50,16 @@
       let row = d.log.filter(function (r) { return r[0] === game && r[1] === start; })[0];
       if (!row) d.log.push(row = [game, start, 0, 0]);
       row[2] += s; row[3] += l;
-      const k = dayKey(Date.now()), day = d.days[k] || (d.days[k] = {}), g = day[game] || (day[game] = [0, 0]);
+      const k = dayKey(Date.now()), day = d.days[k] || (d.days[k] = {}), g = day[game] || (day[game] = [0, 0, 0]);
       g[0] += s; g[1] += l;
+      if (counted !== k + start) { counted = k + start; g[2] = (g[2] || 0) + 1; } // гра цього дня
     });
   }
   change(function (d) {
     const last = d.log[d.log.length - 1];
     // Оновлення сторінки одразу після відкриття — не новий вхід.
     if (last && last[0] === game && !last[2] && start - last[1] < 60000) start = last[1];
-    else d.log.push([game, start, 0, 0]);
+    else opened(d);
   });
   const api = {
     // Пройдено рівень; name — на чому їхав або кого годував.
@@ -70,7 +80,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { flush(); hidden = Date.now(); return; }
     // Повернувся через пів години — це вже нова гра.
-    if (hidden && Date.now() - hidden > 1800000) { start = Date.now(); change(function (d) { d.log.push([game, start, 0, 0]); }); }
+    if (hidden && Date.now() - hidden > 1800000) { start = Date.now(); change(opened); }
   });
   window.addEventListener('pagehide', flush);
 
@@ -108,12 +118,12 @@
     return what + (br ? ', ' + br : '');
   }
   function sum(d, from) {
-    const r = { s: 0, l: 0, by: {} };
+    const r = { s: 0, l: 0, n: 0, by: {} };
     Object.keys(d.days).forEach(function (k) {
       if (k < from) return;
       Object.keys(d.days[k]).forEach(function (g) {
         const v = d.days[k][g], b = r.by[g] || (r.by[g] = [0, 0]);
-        r.s += v[0]; r.l += v[1]; b[0] += v[0]; b[1] += v[1];
+        r.s += v[0]; r.l += v[1]; r.n += v[2] || 0; b[0] += v[0]; b[1] += v[1];
       });
     });
     return r;
@@ -148,9 +158,11 @@
     return out.join('\n');
   };
 
-  function close() { if (box) { box.remove(); box = null; } }
+  function hide() { if (box) { box.remove(); box = null; } }
+  function close() { hide(); if (api.onClose) api.onClose(); }
+  api.isOpen = function () { return !!box; };
   api.open = function () {
-    close();
+    hide();
     flush();
     const d = load();
     box = el('div', FONT + 'position:fixed;inset:0;z-index:9000;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#eef3f8;color:#263238;font-size:16px;line-height:1.4;text-align:left;user-select:text;-webkit-user-select:text');
@@ -174,11 +186,11 @@
 
     const row = el('div', 'display:flex;gap:10px', null, page);
     [['Сьогодні', ago(0)], ['7 днів', ago(6)], ['Усього', '']].forEach(function (p) {
-      const s = sum(d, p[1]), n = d.log.filter(function (r) { return r[2] && dayKey(r[1]) >= p[1]; }).length;
+      const s = sum(d, p[1]);
       const c = el('div', 'flex:1;background:#fff;border-radius:16px;padding:10px 12px;margin-top:12px;box-shadow:0 1px 4px rgba(0,0,0,.1)', null, row);
       el('div', 'color:#607d8b;font-size:14px', p[0], c);
       el('div', 'font-size:21px;font-weight:900', dur(s.s), c);
-      el('div', 'color:#607d8b;font-size:13px', 'ігор ' + n + ', рівнів ' + s.l, c);
+      el('div', 'color:#607d8b;font-size:13px', 'ігор ' + s.n + ', рівнів ' + s.l, c);
     });
 
     const chart = card('Хвилин на день, останні 14 днів');
@@ -196,10 +208,10 @@
 
     const all = sum(d, ''), games = card('У що грали');
     Object.keys(GAMES).forEach(function (g) {
-      const b = all.by[g] || [0, 0], opened = d.log.filter(function (r) { return r[0] === g; }).length;
+      const b = all.by[g] || [0, 0], opens = d.opens[g] || 0;
       const r = el('div', 'padding:6px 0 6px 12px;border-left:5px solid ' + GAMES[g][1] + ';margin-top:6px', null, games);
       el('div', 'font-weight:800', GAMES[g][0] + ' — ' + dur(b[0]), r);
-      el('div', 'color:#607d8b;font-size:14px', 'рівнів ' + b[1] + ', відкривали ' + opened + (best(d, g) ? '. Найчастіше: ' + best(d, g) : ''), r);
+      el('div', 'color:#607d8b;font-size:14px', 'рівнів ' + b[1] + ', відкривали ' + opens + (best(d, g) ? '. Найчастіше: ' + best(d, g) : ''), r);
     });
 
     const learn = card('Що вчили');

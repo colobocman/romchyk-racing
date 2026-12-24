@@ -226,6 +226,20 @@
     return { car: order[(order.indexOf(carId) + 1) % order.length], sticker: learning.awardSticker(progress) };
   };
 
+  // Те саме збереження могла змінити інша вкладка: нічого заробленого не губимо.
+  // Об'єкт лишається той самий, бо на нього посилається контролер подій.
+  learning.merge = function (progress, str) {
+    const other = learning.deserialize(str);
+    if (other.races > progress.races) {
+      ['letters', 'numbers', 'math'].forEach(function (k) { Object.assign(progress[k], other[k]); });
+    }
+    progress.races = Math.max(progress.races, other.races);
+    progress.stars = Math.max(progress.stars, other.stars);
+    progress.cars = learning.GIFT_CARS.filter(function (id) { return progress.cars.indexOf(id) >= 0 || other.cars.indexOf(id) >= 0; });
+    other.stickers.forEach(function (id) { if (progress.stickers.indexOf(id) < 0) progress.stickers.push(id); });
+    return progress;
+  };
+
   learning.serialize = function (progress) {
     return JSON.stringify(progress);
   };
