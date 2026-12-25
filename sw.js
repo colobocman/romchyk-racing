@@ -1,4 +1,4 @@
-const CACHE = 'rg-v18';
+const CACHE = 'rg-v19';
 const FILES = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const FILES = [
   './js/learning.js',
   './js/music.js',
   './js/audio.js',
+  './js/voice-more.js',
   './js/voice-data.js',
   './js/sprites.js',
   './js/road.js',

@@ -312,7 +312,7 @@
   let lastTone = -1;
 
   function loadClip(key, tone) {
-    const variants = root.voiceData[key];
+    const variants = root.voiceData[key] || (root.voiceMore || {})[key];
     if (!variants) return Promise.resolve(null);
     const n = tone % variants.length;
     const id = key + '#' + n;

@@ -10,7 +10,8 @@
   const events = root.events;
   const screens = root.screens;
 
-  const PROGRESS_KEY = 'rg_progress';
+  const PROGRESS_KEY = 'rg2_progress';
+  const OLD_KEY = 'rg_progress'; // попередня версія у v1/: звідти беремо лише виграні машини
   const MUTED_KEY = 'rg_muted';
   const MUSIC_KEY = 'rg_music';
 
@@ -18,6 +19,7 @@
   let progress = null;
   const chosen = { charDef: null, carDef: null, trackDef: null };
   let r = null;
+  let ctrl = null;
   let steerId = null; // який палець кермує; другий палець чи долоня кермо не збивають
   let skyId = null;   // палець, що торкнувся сюрпризу в небі: він кермує, лише коли затримався
   let skyTimer = null;
@@ -71,6 +73,7 @@
     markCorrect: function (index) { screens.markCorrect(index); },
     countVisual: function (index) { screens.countVisual(index); },
     hideTask: function () { screens.hideTask(); },
+    showMission: function (bar) { screens.showMission(bar); },
     showPrompt: function (text, target) { screens.showPrompt(text, target); },
     showToast: function (text, good) { screens.showToast(text, good); },
     hideToast: function () { screens.hideToast(); },
@@ -133,9 +136,10 @@
       playerChar: chosen.charDef,
       carDef: chosen.carDef,
       opponents: pickOpponents(),
-      shortTrack: isTestMode()
+      shortTrack: isTestMode(),
+      slalom: true
     });
-    events.createController(r, progress, ui, Math.random);
+    ctrl = events.createController(r, progress, ui, Math.random);
     r.onFinish = onRaceFinish;
     // Переносимо поточний стан керування у нову гонку (напр. дитина тримає стрілку
     // на екрані «Ще раз!»), інакше кермо мовчить до наступного натискання.
@@ -143,7 +147,7 @@
     steerId = null;
     r.setPointerX(null);
     screens.showHUD();
-    screens.updateHUD({ stars: progress.stars });
+    screens.updateHUD({ stars: progress.stars, turbo: 0 });
     countdown = isTestMode() ? 0 : COUNT_STEP * 4;
     countShown = '';
     if (!isTestMode()) {
@@ -237,6 +241,7 @@
         stopRace();
         showMenu();
       },
+      onTurbo: function () { if (ctrl && r) ctrl.turbo(); },
       onMuteToggle: function () {
         // 🔊 усе → 🔉 без музики → 🔇 тиша → знову 🔊
         const next = audio.isMuted() ? [false, true] : audio.isMusicOn() ? [false, false] : [true, false];
@@ -288,6 +293,7 @@
   }
 
   function setKey(e, down) {
+    if (e.code === 'Space' && down && !e.repeat && ctrl && r) { ctrl.turbo(); return; }
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = down;
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = down;
     else return;
@@ -328,7 +334,7 @@
       else if (countdown > 0) { r.idle(dt); tickCountdown(dt); }
       else {
         r.update(dt); // r.update вже модулює звук двигуна — тут не дублюємо
-        if (r) screens.updateHUD({ distance: r.carZ() / r.length });
+        if (r) screens.updateHUD({ distance: r.carZ() / r.length, place: r.place() });
       }
       if (r) r.draw();
     } else {
@@ -341,7 +347,9 @@
     canvas = document.getElementById('game');
     resize();
     window.addEventListener('resize', resize);
-    progress = learning.deserialize(storageGet(PROGRESS_KEY));
+    const saved = storageGet(PROGRESS_KEY);
+    progress = learning.deserialize(saved);
+    if (!saved) progress.cars = learning.deserialize(storageGet(OLD_KEY)).cars;
     audio.setMusic(storageGet(MUSIC_KEY) !== '0');
     audio.setMuted(storageGet(MUTED_KEY) === '1');
     initScreens();
@@ -359,6 +367,7 @@
     else if (root.fileLost) root.fileLost();
   }
 
+  main.peek = function () { return { r: r, ctrl: ctrl, progress: progress, countdown: countdown }; };
   root.main = main;
   if (typeof module !== 'undefined' && module.exports) module.exports = main;
 })(typeof window !== 'undefined' ? (window.RG = window.RG || {}) : {});

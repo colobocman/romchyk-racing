@@ -3,17 +3,19 @@
   const utils = (typeof require !== 'undefined') ? require('./utils.js') : root.utils;
   const learning = {};
 
-  learning.LETTER_POOLS = [
-    ['Р', 'М', 'А'], ['Т', 'О', 'С', 'І'], ['В', 'Н', 'К', 'У'],
-    ['Д', 'Е', 'И', 'Л', 'П'], ['Б', 'Г', 'З'], ['Ж', 'Ч', 'Ш', 'Х'],
-    ['Й', 'Ф', 'Ц', 'Щ', 'Є'], ['Ю', 'Я', 'Ї', 'Ь', 'Ґ']
+  // Спершу 16 найуживаніших літер, далі рідкісні.
+  learning.POPULAR = 'ОАМТНРСІКЛПЕВИДУ'.split('');
+  learning.LETTERS = learning.POPULAR.concat('ЯЗЬБГЧЙХЖШЮЦЄЇЩФҐ'.split(''));
+
+  // Слова-місії з картинкою; третє — ключ запису, якщо він без знака оклику.
+  learning.WORDS = [
+    ['СОВА', '🦉'], ['ВОВК', '🐺'], ['СЛОН', '🐘'], ['ВОДА', '💧'], ['МОРЕ', '🌊', 'Море'], ['МАЯК', '🗼', 'Маяк'], ['ГОРИ', '⛰️', 'Гори'], ['ЗИМА', '❄️'], ['ДЖИП', '🚙', 'Джип'],
+    ['ЛІТАК', '✈️'], ['КАВУН', '🍉'], ['ЛИМОН', '🍋'], ['АКУЛА', '🦈'], ['ТАКСІ', '🚕', 'Таксі'], ['ПОТЯГ', '🚂', 'Потяг'], ['КАТЕР', '🚤', 'Катер'], ['МІСТО', '🏙️', 'Місто'], ['ПЕСИК', '🐶', 'Песик'], ['КОТИК', '🐱', 'Котик'],
+    ['РАКЕТА', '🚀'], ['КОРОВА', '🐮'], ['ДЕРЕВО', '🌳'], ['ЗАЙЧИК', '🐰', 'Зайчик']
   ];
+  learning.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
 
-  // 16 найуживаніших літер — перші чотири рівні. Далі, серед рідкісних, вони й надалі
-  // випадають щодругого разу, щоб не забувались.
-  learning.POPULAR = learning.LETTER_POOLS.slice(0, 4).reduce(function (a, b) { return a.concat(b); }, []);
-
-  learning.MAX_LEVEL = { letters: 7, numbers: 3, math: 3 };
+  learning.MAX_LEVEL = { letters: 3, numbers: 5, math: 5 };
 
   learning.createProgress = function () {
     return {
@@ -28,127 +30,132 @@
     };
   };
 
-  learning.numberMax = function (level) {
-    return [3, 5, 7, 10][utils.clamp(level, 0, 3)];
-  };
-
-  learning.mathUnlocked = function (progress) {
-    return progress.numbers.level >= 2;
-  };
-
-  function cumulativeLetters(level) {
-    let all = [];
-    for (let i = 0; i <= level; i++) all = all.concat(learning.LETTER_POOLS[i]);
-    return all;
+  // --- завдання ---
+  // Схожі, але хибні числа: сусідні, через десяток, на крок убік.
+  function near(v, step, count, rng) {
+    const s = Math.abs(step);
+    const list = [v + 1, v - 1, v + 2, v - 2].concat(s > 2 ? [v + s - 1, v - s + 1] : [], v > 12 ? [v - 10, v + 10] : []);
+    const seen = {};
+    return utils.shuffle(list, rng).filter(function (x) {
+      if (x < 1 || x > 50 || x === v || seen[x]) return false;
+      seen[x] = true;
+      return true;
+    }).slice(0, count);
+  }
+  function options(right, wrong, rng) {
+    return utils.shuffle([{ text: String(right), correct: true }].concat(wrong.map(function (w) {
+      return { text: String(w), correct: false };
+    })), rng);
+  }
+  function letterWrong(word, count, rng) {
+    return utils.shuffle(learning.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return word.indexOf(c) < 0; }), rng).slice(0, count);
   }
 
-  function letterOptions(progress, count, rng) {
-    const level = progress.letters.level;
-    const review = level > 3 && rng() < 0.5;
-    const target = utils.pick(review ? learning.POPULAR : learning.LETTER_POOLS[level], rng);
-    const pool = cumulativeLetters(level).filter(function (ch) { return ch !== target; });
-    const distractors = utils.shuffle(pool, rng).slice(0, count - 1);
-    const options = [{ text: target, correct: true }];
-    for (let i = 0; i < distractors.length; i++) {
-      options.push({ text: distractors[i], correct: false });
+  // Приклад: level 0 — у межах 10, далі до 20, «3 + ? = 12» і три доданки.
+  learning.makeSum = function (level, rng) {
+    const top = [10, 12, 15, 18, 20, 20][level];
+    const kinds = [['plus', 'plus', 'minus'], ['plus', 'minus'], ['plus', 'minus', 'gap'], ['plus', 'minus', 'gap'], ['plus', 'minus', 'gap', 'three'], ['minus', 'gap', 'three']][level];
+    const kind = utils.pick(kinds, rng);
+    let prompt, right, say = 'Скільки буде';
+    if (kind === 'minus') {
+      const a = utils.randInt(5, top, rng), b = utils.randInt(2, Math.min(9, a - 1), rng);
+      prompt = a + ' − ' + b + ' = ?'; right = a - b;
+      if (a <= 10) say = 'Скільки буде ' + a + ' мінус ' + b + '?';
+    } else if (kind === 'three') {
+      const a = utils.randInt(2, 8, rng), b = utils.randInt(2, 7, rng), c = utils.randInt(1, 5, rng);
+      prompt = a + ' + ' + b + ' + ' + c + ' = ?'; right = a + b + c;
+    } else {
+      const a = utils.randInt(2, 9, rng), b = utils.randInt(1, Math.min(9, top - a), rng);
+      if (kind === 'gap') { prompt = a + ' + ? = ' + (a + b); right = b; say = 'Ой! Цифра загубилась! Яка це цифра?'; }
+      else { prompt = a + ' + ' + b + ' = ?'; right = a + b; say = 'Скільки буде ' + a + ' плюс ' + b + '?'; }
     }
-    return { target: target, options: utils.shuffle(options, rng) };
+    return { kind: 'math', skill: 'math', prompt: prompt, say: say, visual: null, options: options(right, near(right, 1, 2, rng), rng) };
+  };
+
+  // Слово, якому бракує однієї літери.
+  learning.makeMissing = function (level, rng, not) {
+    const list = learning.WORDS.filter(function (w) { return w !== not && w[0].length <= 4 + level; });
+    const w = utils.pick(list, rng), at = level ? utils.randInt(0, w[0].length - 1, rng) : 0, right = w[0][at];
+    return {
+      kind: 'letter', skill: 'letters', word: w, at: at,
+      prompt: w[1] + ' ' + w[0].slice(0, at) + '_' + w[0].slice(at + 1),
+      say: at ? 'Склади слово!' : 'Яка перша літера?', visual: null,
+      options: options(right, letterWrong(w[0], 2, rng), rng)
+    };
+  };
+
+  // Скільки буде рядів чисел: крок росте з рівнем.
+  const STEPS = learning.STEPS = [[2, 10, 5], [2, 5, -1, 10], [-1, 3, -2, 5], [3, -5, -10, -2], [4, 3, -3, -5], [4, 6, -4, -3, 7]];
+  function chain(level, rng, len) {
+    const steps = STEPS[level].filter(function (s) { return Math.abs(s) * (len - 1) < 50; });
+    const step = utils.pick(steps, rng), s = Math.abs(step), span = s * (len - 1), grid = s >= 5 && s !== 6 && s !== 7 ? s : 1;
+    let first = step > 0 ? utils.randInt(1, Math.floor((50 - span) / grid), rng) * grid
+      : span + utils.randInt(1, Math.floor((50 - span) / grid), rng) * grid;
+    if (s === 2 && level < 3) first = Math.max(step > 0 ? 2 : span + 2, first - first % 2);
+    if (level === 0 && s === 2) first = Math.min(first, 10);
+    const out = [];
+    for (let i = 0; i < len; i++) out.push(first + step * i);
+    return { step: step, list: out };
   }
 
-  function numberOptions(answer, rng) {
-    const values = answer <= 1 ? [1, 2, 3] : [answer - 1, answer, answer + 1];
-    const options = values.map(function (v) {
-      return { text: String(v), correct: v === answer };
-    });
-    return utils.shuffle(options, rng);
-  }
-
-  learning.makeGateTask = function (progress, rng) {
+  // --- Місія на всю гонку: шестеро воріт складають одне слово, ряд чисел або серію прикладів. ---
+  learning.MISSIONS = ['word', 'steps', 'missing', 'sums'];
+  const GATES = 6;
+  learning.makeMission = function (progress, rng) {
     rng = rng || Math.random;
-    if (rng() < 0.6) {
-      const count = progress.letters.level === 0 ? 2 : 3;
-      const lt = letterOptions(progress, count, rng);
-      return {
-        kind: 'letter', skill: 'letters',
-        prompt: utils.fmt('Проїдь через букву {x}!', { x: lt.target }),
-        say: utils.fmt('Проїдь через букву {x}!', { x: lt.target }),
-        options: lt.options
-      };
+    const kind = learning.MISSIONS[progress.races % learning.MISSIONS.length];
+    const m = { kind: kind, i: 0, slots: [], pic: '', tasks: [], word: null };
+    if (kind === 'word') {
+      const len = Math.min(6, 4 + progress.letters.level);
+      const fit = learning.WORDS.filter(function (w) { return w[0].length === len; });
+      const w = m.word = fit[Math.floor(progress.races / learning.MISSIONS.length) % fit.length];
+      m.pic = w[1];
+      w[0].split('').forEach(function (ch) {
+        m.slots.push('');
+        m.tasks.push({ kind: 'letter', skill: 'letters', slot: m.slots.length - 1, prompt: '', say: m.tasks.length ? '' : 'Склади слово!', options: options(ch, letterWrong(w[0], 2, rng), rng) });
+      });
+    } else if (kind === 'steps') {
+      const c = chain(progress.numbers.level, rng, Math.abs(STEPS[progress.numbers.level][0]) > 5 ? 5 : 6);
+      m.step = c.step;
+      c.list.forEach(function (v, i) {
+        m.slots.push(i < 2 ? String(v) : '');
+        if (i > 1) m.tasks.push({ kind: 'number', skill: 'numbers', slot: i, prompt: '', say: i === 2 ? 'Яка цифра йде далі?' : 'Далі йде...', options: options(v, near(v, c.step, 2, rng), rng) });
+      });
     }
-    const max = learning.numberMax(progress.numbers.level);
-    const target = utils.randInt(1, max, rng);
-    const count = progress.numbers.level === 0 ? 2 : 3;
-    const pool = [];
-    for (let v = 1; v <= max; v++) { if (v !== target) pool.push(v); }
-    const word = target > 9 ? 'число' : 'цифру';
-    const distractors = utils.shuffle(pool, rng).slice(0, count - 1);
-    const options = [{ text: String(target), correct: true }];
-    for (let i = 0; i < distractors.length; i++) {
-      options.push({ text: String(distractors[i]), correct: false });
+    // Решта воріт — приклади або слова з пропущеною літерою.
+    let last = null;
+    while (m.tasks.length < GATES) {
+      const t = kind === 'missing' || (kind === 'steps' && m.tasks.length % 2) ? learning.makeMissing(progress.letters.level, rng, last) : learning.makeSum(progress.math.level, rng);
+      last = t.word || last;
+      m.tasks.push(t);
     }
-    return {
-      kind: 'number', skill: 'numbers',
-      prompt: utils.fmt('Проїдь через {w} {x}!', { w: word, x: target }),
-      say: utils.fmt('Проїдь через {w} {x}!', { w: word, x: target }),
-      options: utils.shuffle(options, rng)
-    };
+    return m;
   };
-
-  function makeMathTask(progress, rng) {
-    const level = progress.math.level;
-    if (level >= 3) {
-      const a = utils.randInt(2, 10, rng);
-      const b = utils.randInt(1, a - 1, rng);
-      return {
-        kind: 'math', skill: 'math',
-        prompt: utils.fmt('{a} − {b} = ?', { a: a, b: b }),
-        say: utils.fmt('Скільки буде {a} мінус {b}?', { a: a, b: b }),
-        visual: null,
-        options: numberOptions(a - b, rng)
-      };
-    }
-    const max = [4, 6, 10][level];
-    const a = utils.randInt(1, max - 1, rng);
-    const b = utils.randInt(1, max - a, rng);
-    return {
-      kind: 'math', skill: 'math',
-      prompt: utils.fmt('{a} + {b} = ?', { a: a, b: b }),
-      say: utils.fmt('Скільки буде {a} плюс {b}?', { a: a, b: b }),
-      visual: { emoji: '🚗', count: a, emoji2: '🚙', count2: b },
-      options: numberOptions(a + b, rng)
-    };
-  }
+  learning.rightOf = function (task) { return task.options.filter(function (o) { return o.correct; })[0].text; };
+  // Що показує смужка місії: ряд клітинок або приклад.
+  learning.missionBar = function (m, task) {
+    if (task && task.slot === undefined) return { pic: '', text: task.prompt, slots: null, now: -1 };
+    return { pic: m.pic, text: '', slots: m.slots.slice(), now: task ? task.slot : -1 };
+  };
 
   learning.makeStopTask = function (progress, context, rng) {
     rng = rng || Math.random;
-    if (context === 'train') {
-      const n = utils.randInt(1, learning.numberMax(progress.numbers.level), rng);
+    if (context === 'police') return learning.makeMissing(progress.letters.level, rng);
+    const level = progress.math.level;
+    if (context === 'train') { // порахувати вагони, що проїхали, і додати ще
+      const n = utils.randInt(4, 6 + Math.min(4, level), rng), more = level ? utils.randInt(1, Math.min(9, 2 + level), rng) : 0;
       return {
-        kind: 'count', skill: 'numbers',
-        prompt: 'Скільки вагонів у потяга?',
-        say: 'Скільки вагонів у потяга?',
-        visual: { emoji: '🚃', count: n },
-        options: numberOptions(n, rng)
+        kind: 'count', skill: 'numbers', more: more,
+        prompt: more ? '🚃 + ' + more + ' = ?' : 'Скільки вагонів у потяга?', say: 'Скільки вагонів у потяга?',
+        visual: { emoji: '🚃', count: n }, options: options(n + more, near(n + more, 1, 2, rng), rng)
       };
     }
-    if (context === 'police') {
-      const lt = letterOptions(progress, 3, rng);
-      return {
-        kind: 'letter', skill: 'letters',
-        prompt: utils.fmt('Знайди букву {x}!', { x: lt.target }),
-        say: utils.fmt('Знайди букву {x}!', { x: lt.target }),
-        visual: null,
-        options: lt.options
-      };
-    }
-    if (learning.mathUnlocked(progress) && rng() < 0.5) return makeMathTask(progress, rng);
-    const n = utils.randInt(1, learning.numberMax(progress.numbers.level), rng);
+    if (rng() < 0.5) return learning.makeSum(level, rng);
+    const n = utils.randInt(5, 9, rng), less = utils.randInt(1, 3 + Math.min(1, level), rng);
     return {
-      kind: 'count', skill: 'numbers',
-      prompt: 'Скільки конусів на дорозі?',
-      say: 'Скільки конусів на дорозі?',
-      visual: { emoji: '🚧', count: n },
-      options: numberOptions(n, rng)
+      kind: 'count', skill: 'numbers', more: -less,
+      prompt: '🚧 − ' + less + ' = ?', say: 'Скільки конусів на дорозі?',
+      visual: { emoji: '🚧', count: n }, options: options(n - less, near(n - less, 1, 2, rng), rng)
     };
   };
 

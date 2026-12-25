@@ -62,10 +62,12 @@
   race.CONE_FRACS = [0.15, 0.29, 0.45, 0.63, 0.76, 0.93];
   const CONE_LANES = [-0.6, 0, 0.6];
 
-  function placeCones(segments, count) {
+  // slalom — біля кожного конуса стоїть іще один: вільна лише одна смуга, треба об'їжджати.
+  function placeCones(segments, count, slalom) {
     for (let i = 0; i < race.CONE_FRACS.length; i++) {
       const idx = Math.min(Math.floor(race.CONE_FRACS[i] * count), count - 1);
       segments[idx].sprites.push({ key: '🚧', offset: CONE_LANES[i % CONE_LANES.length], scale: 1 });
+      if (slalom) segments[idx].sprites.push({ key: '🚧', offset: CONE_LANES[(i + 1 + i % 2) % CONE_LANES.length], scale: 1 });
     }
   }
 
@@ -228,7 +230,7 @@
     road.addRoad(built.segments, RUNOFF, RUNOFF, RUNOFF, 0, 0);
     decorate(built.segments, trackDef, opts.rng || Math.random);
     placePosts(built.segments, trackDef.posts);
-    placeCones(built.segments, laps);
+    placeCones(built.segments, laps, opts.slalom);
     built.segments[laps].sprites.push({ type: 'finish', offset: 0 });
 
     const lanes = [-0.5, 0, 0.5];
@@ -255,6 +257,8 @@
     // playerZ — це камера; сама машина їде на CAR_DZ попереду неї. Усі зіткнення,
     // ворота, зупинки й фініш рахуємо від машини — там, де дитина її бачить.
     r.carZ = function () { return r.playerZ + road.CAR_DZ; };
+    // Котрим їдемо серед усіх машин: 1 — попереду.
+    r.place = function () { const z = r.carZ(); return 1 + (r.state === 'finished' ? 0 : r.opponents.filter(function (o) { return o.z > z + 60; }).length); };
     r.boost = function (sec) { r.boostT = sec; };
     // За скільки до stopZ треба почати гальмувати, щоб зупинка вийшла м'якою.
     r.brakeDistance = function () { return r.speed * r.speed / (2 * BRAKE); };
@@ -494,7 +498,7 @@
         else if (r.state !== 'paused') {
           // Суперники то виїжджають уперед, то відстають — є кого обганяти.
           // Перед фінішем пропускають дитину вперед: перемога завжди її.
-          const want = left < 0.1 * r.length ? -6000 : 500 + 800 * i + 1700 * Math.sin(t * 0.22 + 1);
+          const want = left < 0.1 * r.length ? -6000 : -900 + 800 * i + 1600 * Math.sin(t * 0.22 + 1 + i * 0.5);
           const goal = race.rubberBand(carZ + want, o.z, 0.92 * race.MAX_SPEED);
           o.speed += utils.clamp(goal - o.speed, -2 * ACCEL * dt, 2 * ACCEL * dt);
           o.z += o.speed * dt;

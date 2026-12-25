@@ -68,6 +68,7 @@ const ui = {
   markWrong(i) { this.wrongIdx = i; },
   markCorrect(i) { this.correctIdx = i; },
   showPrompt(t, target) { this.promptText = t; this.promptTarget = target; },
+  showMission(b) { this.bar = b; },
   showToast(t, good) { this.toast = { t, good }; },
   hidePrompt() { this.promptHiddenN++; this.promptText = null; }
 };
@@ -94,12 +95,12 @@ r.onTick(r, 0.016);
 check('gate: завдання згенеровано заздалегідь', gate1.task !== null);
 check('gate: laneXs відповідає кількості опцій',
   gate1.laneXs.length === gate1.task.options.length);
-check('gate: банер підказки показано', ui.promptText === gate1.task.prompt);
+check('gate: смужка місії на екрані', ui.bar && ui.bar.now === 0 && ui.bar.slots.length === ctrl.mission.slots.length);
 const gseg = road.findSegment(segments, gate1.z);
 check('gate: таблички додано у сегмент', gseg.sprites.length === gate1.task.options.length);
 check('gate: на табличках саме варіанти відповіді',
   gseg.sprites.map(s => s.key).join() === gate1.task.options.map(o => String(o.text)).join());
-check('gate: банер знає шукану букву/цифру', ui.promptTarget === String(gate1.task.options.find(o => o.correct).text));
+r.playerZ = gate1.z - 30 * road.SEG_LEN;
 r.playerX = gate1.laneXs[1]; r.onTick(r, 0.016);
 check('gate: світиться табличка, під яку їде машина', gseg.sprites[1].state === 'active' && gseg.sprites[0].state === '');
 check('gate: під\'їзд повільніший', r.speedCap < 1);
@@ -114,7 +115,8 @@ check('gate: турбо за правильну відповідь', r.boosted >
 check('gate: велика підказка після воріт', ui.toast.good === true && ui.toast.t === String(gate1.task.options[gCorrect].text));
 check('gate: HUD оновлено', ui.hud !== null && ui.hud.stars === 1);
 check('gate: подія завершена', gate1.done === true);
-check('gate: банер підказки сховано', ui.promptHiddenN >= 1);
+check('gate: відповідь стала в клітинку місії', ctrl.mission.slots[0] === gate1.task.options[gCorrect].text && ui.bar.now === 1);
+check('турбо: заряд є, витрачається один раз', ctrl.charge === 1 && ui.hud.turbo === 1 && ctrl.turbo() === true && ctrl.charge === 0 && ctrl.turbo() === false);
 check('gate: таблички прибрано після проїзду', gseg.sprites.length === 0);
 
 // Зупинка: перша не-gate подія (z = 0.33*60000 = 19800).
@@ -165,7 +167,7 @@ check('stop: сцену прибрано', r.stopScene === null);
       ui.shownTask.cb(c.active.task.options.findIndex(o => o.correct));
     }
     const open = c.events.find(e => e.type === 'gate' && e.task && !e.done);
-    if (open && ui.promptText !== open.task.prompt) missing.push(open.z);
+    if (open && ui.bar.now < 0 && ui.bar.text !== open.task.prompt) missing.push(open.z);
   }
   check('усі 9 подій відбулися', c.events.every(e => e.done));
   check('поки ворота попереду — підказка на екрані', missing.length === 0);
@@ -196,9 +198,7 @@ for (let seed = 1; seed <= 8; seed++) {
   check('потяг: машина стає ПЕРЕД колією', a.rr.stopAt === a.ev.z - road.STOP_GAP);
   said.length = 0;
   tickStop(a.rr, a.ev.askAt - 0.05);
-  const want = [];
-  for (let i = 1; i <= a.ev.scene.count; i++) want.push(i + '!');
-  check('потяг: кожен вагон пораховано вголос по порядку', said.join() === want.join() && want.length > 0);
+  check('потяг: вагони дитина рахує сама', said.length === 0 && a.ev.scene.counted === 0);
   check('потяг: питання лише після лічби', a.log.task === null);
 }
 ['train', 'police', 'roadwork'].forEach(function (type) {
@@ -218,9 +218,11 @@ for (let seed = 1; seed <= 8; seed++) {
   check(type + ': після відповіді дорога відкривається', a.ev.scene.open === 0 && a.rr.state === 'running');
   check(type + ': поліція супроводжує лише від поліцейського', (a.log.escort !== undefined) === (type === 'police'));
 });
-check('ремонт: конуси лише на дорозі, не в картці', runStop('roadwork', 4).ev.task.onScene === true);
+check('ремонт: конуси лише на дорозі, не в картці', [1, 2, 3, 4, 5, 6].map(s => runStop('roadwork', s).ev.task).every(t => t.onScene === (t.kind === 'count')));
 const pol = runStop('police', 2);
-check('поліція: на табличці саме шукана буква', pol.ev.scene.text === String(pol.ev.task.options.find(o => o.correct).text) && pol.ev.task.say.indexOf(pol.ev.scene.text) > 0);
+check('поліція: відповідь на табличці лише після розв’язку', pol.ev.scene.text === '?');
+tickStop(pol.rr, pol.ev.askAt + 0.05); pol.log.cb(pol.ev.task.options.findIndex(o => o.correct));
+check('поліція: потім показує літеру', pol.ev.scene.text === pol.ev.task.options.find(o => o.correct).text);
 audio.speak = realSpeak;
 
 done();

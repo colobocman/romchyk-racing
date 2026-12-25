@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { check, done } = require('./t.js');
 const audio = require('../js/audio.js');
-const voice = require('../js/voice-data.js');
+const voice = Object.assign({}, require('../js/voice-more.js'), require('../js/voice-data.js'));
 const learning = require('../js/learning.js');
 const sprites = require('../js/sprites.js');
 const tracks = require('../js/tracks.js');
@@ -24,18 +24,14 @@ check('звичайна фраза ціла', eq(audio.voiceParts('Молоде�
 
 // --- для кожної фрази, яку може сказати гра, є всі записи ---
 const texts = [];
-learning.LETTER_POOLS.forEach(function (pool) {
-  pool.forEach(function (ch) {
-    texts.push('Проїдь через букву ' + ch + '!', 'Знайди букву ' + ch + '!', 'Це буква ' + ch + '. Наступного разу вийде!');
-  });
-});
-for (let a = 1; a <= 10; a++) {
-  texts.push('Проїдь через ' + (a > 9 ? 'число ' : 'цифру ') + a + '!');
-  texts.push('Це ' + (a > 9 ? 'число ' : 'цифра ') + a + '. Наступного разу вийде!');
-  for (let b = 1; b <= 10; b++) {
-    if (a + b <= 10) texts.push('Скільки буде ' + a + ' плюс ' + b + '?');
-    if (b < a) texts.push('Скільки буде ' + a + ' мінус ' + b + '?');
-  }
+learning.LETTERS.forEach(function (ch) { texts.push(ch, 'Це буква ' + ch + '. Наступного разу вийде!'); });
+learning.WORDS.forEach(function (w) { texts.push(learning.wordKey(w)); });
+for (let a = 1; a <= 10; a++) texts.push(a + '!', 'Це ' + (a > 9 ? 'число ' : 'цифра ') + a + '. Наступного разу вийде!');
+for (let n = 0; n < 3000; n++) { // усе, що може спитати гра
+  const p = learning.createProgress();
+  p.races = n; p.math.level = p.numbers.level = n % 6; p.letters.level = n % 4;
+  learning.makeMission(p).tasks.concat(['train', 'police', 'roadwork'].map(function (c) { return learning.makeStopTask(p, c); }))
+    .forEach(function (t) { if (t.say && texts.indexOf(t.say) < 0) texts.push(t.say); });
 }
 sprites.CHARACTERS.forEach(function (c) { texts.push(c.hello); });
 sprites.CAR_TYPES.concat(learning.STICKERS).forEach(function (c) { texts.push(c.label); });
@@ -56,7 +52,7 @@ if (waiting.length) console.log('ще не записано: ' + waiting.join(',
 const missing = texts.filter(function (t) { return waiting.indexOf(t) < 0; }).filter(function (t) {
   return !audio.voiceParts(t).every(function (k) { return voice[k] && voice[k].length; });
 });
-check('є голос для всіх ' + texts.length + ' фраз; бракує: ' + missing.join(' | '), texts.length > 250 && missing.length === 0);
+check('є голос для всіх ' + texts.length + ' фраз; бракує: ' + missing.join(' | '), texts.length > 200 && missing.length === 0);
 
 const keys = Object.keys(voice);
 check('усі записи — непорожні mp3', keys.every(function (k) {

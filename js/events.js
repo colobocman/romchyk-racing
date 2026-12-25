@@ -64,7 +64,27 @@
 
   events.createController = function (r, progress, ui, rng) {
     rng = rng || Math.random;
-    const ctrl = { events: events.plan(r.length, progress, rng), active: null };
+    const ctrl = { events: events.plan(r.length, progress, rng), active: null, mission: learning.makeMission(progress, rng), charge: 0 };
+    const mission = ctrl.mission;
+    function showBar() {
+      if (ui.showMission) ui.showMission(learning.missionBar(mission, mission.tasks[mission.i]));
+    }
+
+    // Турбо: кожна правильна відповідь заряджає одну ракету, а коли її пустити — вирішує водій.
+    ctrl.turbo = function () {
+      if (!ctrl.charge || r.state !== 'running' || (r.boostT || 0) > 0.2) return false;
+      ctrl.charge--;
+      if (r.boost) r.boost(2.4);
+      audio.sfx('turbo');
+      audio.speak('Турбо!');
+      if (ui.updateHUD) ui.updateHUD({ stars: progress.stars, turbo: ctrl.charge });
+      return true;
+    };
+    function reward() {
+      learning.awardStar(progress);
+      ctrl.charge = Math.min(3, ctrl.charge + 1);
+      ui.updateHUD({ stars: progress.stars, turbo: ctrl.charge });
+    }
 
     // Переїзд, поліція й ремонт стоять на дорозі від початку гонки: їх видно здалеку.
     ctrl.events.forEach(function (ev) {
@@ -96,20 +116,19 @@
     }
 
     function prepareGate(ev) {
-      ev.task = learning.makeGateTask(progress, rng);
+      ev.task = mission.tasks[mission.i];
       ev.laneXs = ev.task.options.length === 2 ? [-0.45, 0.45] : [-0.55, 0, 0.55];
       ev.seg = road.findSegment(r.segments, ev.z);
       ev.signs = ev.task.options.map(function (o, i) {
         return { type: 'sign', key: String(o.text), offset: ev.laneXs[i], width: ev.laneXs.length === 2 ? 0.8 : 0.5, state: '' };
       });
       ev.signs.forEach(function (s) { ev.seg.sprites.push(s); });
-      r.speedCap = 0.8; // пригальмовуємо, щоб дитина встигла роздивитись і повернути
-      if (ui.showPrompt) ui.showPrompt(ev.task.prompt, rightText(ev)); // підказка на екрані, а не лише голос
-      audio.speak(ev.task.say, true); // після похвали за попереднє завдання, не перебиваючи її
+      showBar();
+      if (ev.task.say) audio.speak(ev.task.say, true); // після похвали за попереднє завдання, не перебиваючи її
     }
 
     function rightText(ev) {
-      return String(ev.task.options.filter(function (o) { return o.correct; })[0].text);
+      return String(learning.rightOf(ev.task));
     }
 
     // Табличка, під якою зараз проїде машина, світиться — видно, що саме обираєш.
@@ -129,38 +148,45 @@
       if (!root.stats) return;
       const math = ev.task.skill === 'math';
       root.stats.answer(math ? 'math' : ev.task.skill === 'letters' ? 'letter' : 'number',
-        math ? ev.task.prompt.replace(' = ?', '') : rightText(ev), correct);
+        math ? ev.task.prompt.replace(' = ?', '').replace(' + ? = ', ' + ' + rightText(ev) + ' = ') : rightText(ev), correct);
     }
 
     function passGate(ev) {
       ev.done = true;
       r.speedCap = 1;
-      if (ui.hidePrompt) ui.hidePrompt();
       const idx = events.gateChoice(ev.laneXs, r.playerX);
       const correct = ev.task.options[idx].correct;
       ev.signs.forEach(function (s, i) { s.state = ev.task.options[i].correct ? 'good' : 'bad'; });
       if (ui.showToast) ui.showToast(rightText(ev), correct);
       learning.applyAnswer(progress, ev.task.skill, correct);
       note(ev, correct);
+      const right = rightText(ev), voiced = !/^\d\d/.test(right) || right === '10'; // більші числа не начитано
+      if (ev.task.slot !== undefined) mission.slots[ev.task.slot] = right;
+      mission.i++;
+      const next = mission.tasks[mission.i], whole = ev.task.slot !== undefined && (!next || next.slot === undefined);
       if (correct) {
         audio.sfx('ding');
-        audio.sfx('turbo');
-        learning.awardStar(progress);
-        ui.updateHUD({ stars: progress.stars });
+        reward();
         r.confetti();
-        if (r.boost) r.boost(1.6); // знаєш відповідь — машина летить швидше
-        audio.speak(praise());
+        if (r.boost) r.boost(0.8);
+        if (voiced) audio.speak(/\d/.test(right) ? right + '!' : right);
+        if (whole) {
+          if (mission.word) audio.speak(learning.wordKey(mission.word), true);
+          else audio.speak('Усі цифри на місці!', true);
+        } else if (ev.task.word) audio.speak(learning.wordKey(ev.task.word), true);
+        if (whole || !voiced || rng() < 0.4) audio.speak(praise(), true);
       } else {
         audio.sfx('wrong');
-        const right = rightText(ev);
         const word = ev.task.kind === 'letter' ? 'буква' : (right.length > 1 ? 'число' : 'цифра');
-        audio.speak(utils.fmt('Це {word} {x}. Наступного разу вийде!', { word: word, x: right }));
+        audio.speak(voiced ? utils.fmt('Це {word} {x}. Наступного разу вийде!', { word: word, x: right }) : 'Наступного разу вийде!');
       }
+      showBar();
     }
 
     function startStop(ev) {
       ev.done = true;
       ctrl.active = ev;
+      r.speedCap = 1;
       if (ui.hidePrompt) ui.hidePrompt();
       if (ui.hideToast) ui.hideToast();
       ev.task = learning.makeStopTask(progress, ev.type, rng);
@@ -179,7 +205,7 @@
       ev.askAt = timing.ask;
       // Вагони й конуси дитина рахує на самій дорозі, тож у картці конуси не повторюємо.
       ev.task.onScene = ev.type === 'roadwork' && ev.task.kind === 'count';
-      if (ev.type === 'police') scene.text = rightText(ev);
+      if (ev.type === 'police') scene.text = '?'; // відповідь поліцейський покаже потім
       if (ev.type === 'train') {
         audio.sfx('train');
         if (audio.scene) audio.scene('crossing', timing.ask + 0.6);
@@ -192,7 +218,7 @@
       if (ev.type === 'police' || ev.task.kind !== 'count') return;
       const n = Math.floor((s.t - s.lead) / s.step + 1e-9);
       if (ev.type === 'train') {
-        if (n > s.counted && s.counted < s.count) { s.counted++; audio.speak(s.counted + '!'); }
+        return; // вагони дитина рахує сама; разом — лише коли довго мовчить
       } else if (n + 1 > ev.placed && ev.placed < s.count) { // конус упав на дорогу
         ev.placed++;
         audio.sfx('cone');
@@ -257,10 +283,11 @@
       }
       if (correct) {
         audio.sfx('ding');
-        learning.awardStar(progress);
-        ui.updateHUD({ stars: progress.stars });
+        reward();
         ui.markCorrect(idx);
-        audio.speak(praise());
+        if (ev.type === 'police') ev.scene.text = rightText(ev);
+        audio.speak(ev.task.word ? learning.wordKey(ev.task.word) : praise());
+        showBar();
         ui.hideTask();
         ctrl.active = null;
         ev.scene.open = 0; // шлагбаум угору, конуси вбік, поліцейський махає «проїжджай»
@@ -291,7 +318,7 @@
         if (r.stopScene.t >= ev.askAt) showStopTask(ev);
         return;
       }
-      const ahead = 40 * road.SEG_LEN;
+      const ahead = 75 * road.SEG_LEN;
       // Рахуємо від самої машини (carZ), а не від камери, що їде позаду неї.
       const carZ = r.carZ ? r.carZ() : r.playerZ;
       for (let i = 0; i < ctrl.events.length; i++) {
@@ -307,6 +334,7 @@
           if (!ev.task && carZ >= ev.z - ahead) prepareGate(ev);
           if (ev.task && carZ >= ev.z) passGate(ev);
           else if (ev.task) {
+            r.speedCap = carZ >= ev.z - 46 * road.SEG_LEN ? 0.62 : 1; // пригальмовуємо, щоб дитина встигла подумати й повернути
             highlightGate(ev);
             // Табличка вже велика перед очима — банер більше не потрібен і лише закриває її.
             if (!ev.close && carZ >= ev.z - 2300) { ev.close = true; if (ui.fadePrompt) ui.fadePrompt(); }

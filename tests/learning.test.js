@@ -14,81 +14,47 @@ check('createProgress: letters 0/0', p1.letters.level === 0 && p1.letters.streak
 check('createProgress: numbers 0/0', p1.numbers.level === 0 && p1.numbers.streak === 0);
 check('createProgress: math 0/0', p1.math.level === 0 && p1.math.streak === 0);
 check('createProgress: stars 0, stickers []', p1.stars === 0 && Array.isArray(p1.stickers) && p1.stickers.length === 0);
-check('LETTER_POOLS: 8 рівнів', learning.LETTER_POOLS.length === 8);
-check('LETTER_POOLS: рівень 0 = Р,М,А', learning.LETTER_POOLS[0].join('') === 'РМА');
-check('MAX_LEVEL: 7/3/3', learning.MAX_LEVEL.letters === 7 && learning.MAX_LEVEL.numbers === 3 && learning.MAX_LEVEL.math === 3);
-check('numberMax: 3,5,7,10', learning.numberMax(0) === 3 && learning.numberMax(1) === 5 && learning.numberMax(2) === 7 && learning.numberMax(3) === 10);
-check('mathUnlocked: false на старті', learning.mathUnlocked(p1) === false);
+check('MAX_LEVEL: 3/5/5', learning.MAX_LEVEL.letters === 3 && learning.MAX_LEVEL.numbers === 5 && learning.MAX_LEVEL.math === 5);
+check('16 найуживаніших літер попереду', learning.LETTERS.length === 33 && learning.LETTERS.slice(0, 16).sort().join('') === 'ОАНИІВРТЕСКЛУДМП'.split('').sort().join(''));
 
-// --- makeGateTask ---
-const p2 = learning.createProgress();
-const g1 = learning.makeGateTask(p2, seqRng([0.1, 0.5, 0.3, 0.7, 0.2]));
-check('gate: rng<0.6 -> буква', g1.kind === 'letter' && g1.skill === 'letters');
-check('gate: 2 опції букв на рівні 0', g1.options.length === 2);
-check('gate: рівно одна правильна', g1.options.filter((o) => o.correct).length === 1);
-check('gate: опції з пулу рівня 0', g1.options.every((o) => learning.LETTER_POOLS[0].indexOf(o.text) >= 0));
-const gTarget = g1.options.filter((o) => o.correct)[0].text;
-check('gate: say містить ціль', g1.say.indexOf(gTarget) >= 0);
-p2.letters.level = 2;
-const g2 = learning.makeGateTask(p2, seqRng([0.1, 0.5, 0.3, 0.7, 0.2]));
-check('gate: 3 опції букв на рівні 2', g2.options.length === 3);
-const cum = learning.LETTER_POOLS[0].concat(learning.LETTER_POOLS[1], learning.LETTER_POOLS[2]);
-check('gate: дистрактори з кумулятивних пулів', g2.options.every((o) => cum.indexOf(o.text) >= 0));
-check('gate: ціль з поточного пулу', learning.LETTER_POOLS[2].indexOf(g2.options.filter((o) => o.correct)[0].text) >= 0);
-check('перші чотири рівні — 16 найуживаніших літер', learning.POPULAR.slice().sort().join('') === 'ОАНИІВРТЕСКЛУДМП'.split('').sort().join(''));
-[4, 5, 6, 7].forEach((lv) => {
-  const p = learning.createProgress(); p.letters.level = lv;
-  let popular = 0, letters = 0;
-  for (let i = 0; i < 4000; i++) {
-    const g = learning.makeGateTask(p);
-    if (g.kind !== 'letter') continue;
-    letters++;
-    if (learning.POPULAR.indexOf(g.options.filter((o) => o.correct)[0].text) >= 0) popular++;
+// --- місії та завдання: сотні випадків на кожному рівні ---
+const one = (t) => t.options.filter((o) => o.correct).length === 1;
+const uniq = (t) => new Set(t.options.map((o) => o.text)).size === t.options.length && t.options.length === 3;
+const value = (x) => x.split('+').reduce((sum, y) => sum + y.split('−').reduce((m, z, i) => i ? m - Number(z) : Number(z), 0), 0);
+function sumOk(t) {
+  const parts = t.prompt.replace(' = ?', '').replace('?', learning.rightOf(t)).split('=');
+  return value(parts[0]) === (parts[1] ? value(parts[1]) : Number(learning.rightOf(t)));
+}
+const missingOk = (t) => t.word[0][t.at] === learning.rightOf(t) && t.options.every((o) => o.correct || t.word[0].indexOf(o.text) < 0) && t.prompt.indexOf('_') > 0;
+for (let level = 0; level <= 5; level++) {
+  let ok = true, big = 0;
+  for (let races = 0; races < 200; races++) {
+    const p = learning.createProgress();
+    p.races = races; p.math.level = p.numbers.level = level; p.letters.level = Math.min(3, level);
+    const m = learning.makeMission(p);
+    ok = ok && m.tasks.length === 6 && m.tasks.every((t) => one(t) && uniq(t));
+    if (m.kind === 'word') ok = ok && m.tasks.filter((t) => t.slot !== undefined).map(learning.rightOf).join('') === m.word[0];
+    if (m.kind === 'steps') {
+      const row = m.slots.slice();
+      m.tasks.forEach((t) => { if (t.slot !== undefined) row[t.slot] = learning.rightOf(t); });
+      ok = ok && row.every((v, i) => v >= 1 && v <= 50 && (!i || v - row[i - 1] === m.step)) && m.slots[0] && m.slots[1] && !m.slots[2];
+      big = Math.max(big, Math.max(...row));
+    }
+    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= 20; if (t.word) ok = ok && missingOk(t); });
+    ['train', 'police', 'roadwork'].forEach((c) => {
+      const t = learning.makeStopTask(p, c);
+      ok = ok && one(t) && uniq(t);
+      if (t.kind === 'count') ok = ok && Number(learning.rightOf(t)) === t.visual.count + t.more && t.visual.count >= 4 && t.visual.count <= 10 && (c === 'train') === (t.visual.emoji === '🚃');
+      if (t.kind === 'math') ok = ok && sumOk(t);
+      if (c === 'police') ok = ok && missingOk(t);
+    });
   }
-  check('рівень ' + lv + ': найуживаніші літери повертаються щодругого разу', popular / letters > 0.42 && popular / letters < 0.58);
-  check('рівень ' + lv + ': літер трохи більше, ніж цифр', letters > 2200 && letters < 2600);
-});
-const g3 = learning.makeGateTask(p2, seqRng([0.9, 0.4, 0.6, 0.2, 0.8]));
-check('gate: rng>=0.6 -> цифра', g3.kind === 'number' && g3.skill === 'numbers');
-check('gate: 2 опції цифр на рівні 0', g3.options.length === 2);
-check('gate: одна правильна цифра', g3.options.filter((o) => o.correct).length === 1);
-check('gate: цифри в діапазоні рівня', g3.options.every((o) => Number(o.text) >= 1 && Number(o.text) <= learning.numberMax(p2.numbers.level)));
-
-// --- makeStopTask ---
-const p3 = learning.createProgress();
-const tTrain = learning.makeStopTask(p3, 'train', seqRng([0.4, 0.6, 0.1]));
-check('stop train: kind count', tTrain.kind === 'count' && tTrain.skill === 'numbers');
-check('stop train: prompt про вагони', tTrain.prompt === 'Скільки вагонів у потяга?');
-check('stop train: visual вагончики в діапазоні', tTrain.visual.emoji === '🚃' && tTrain.visual.count >= 1 && tTrain.visual.count <= 3);
-check('stop train: 3 числові опції', tTrain.options.length === 3);
-const tAns = tTrain.options.filter((o) => o.correct);
-check('stop train: правильна = кількість', tAns.length === 1 && Number(tAns[0].text) === tTrain.visual.count);
-check('stop train: усі опції >= 1', tTrain.options.every((o) => Number(o.text) >= 1));
-const tPolice = learning.makeStopTask(p3, 'police', seqRng([0.2, 0.7, 0.4]));
-check('stop police: kind letter', tPolice.kind === 'letter' && tPolice.skill === 'letters');
-check('stop police: visual null', tPolice.visual === null);
-check('stop police: 3 опції', tPolice.options.length === 3);
-const pTarget = tPolice.options.filter((o) => o.correct)[0].text;
-check('stop police: prompt Знайди букву', tPolice.prompt === 'Знайди букву ' + pTarget + '!');
-const tCones = learning.makeStopTask(p3, 'roadwork', seqRng([0.3, 0.5, 0.2]));
-check('stop roadwork: конуси поки math закрито', tCones.kind === 'count' && tCones.visual.emoji === '🚧');
-check('stop roadwork: prompt про конуси', tCones.prompt === 'Скільки конусів на дорозі?');
-p3.numbers.level = 2;
-check('mathUnlocked: true після numbers 2', learning.mathUnlocked(p3) === true);
-const tMath = learning.makeStopTask(p3, 'roadwork', seqRng([0.1, 0.4, 0.6, 0.3]));
-check('stop math: kind math', tMath.kind === 'math' && tMath.skill === 'math');
-check('stop math: prompt a + b = ?', /^\d+ \+ \d+ = \?$/.test(tMath.prompt));
-const mParts = tMath.prompt.split(' ');
-const mAns = tMath.options.filter((o) => o.correct)[0];
-check('stop math: сума <= 4 і відповідь вірна', Number(mParts[0]) + Number(mParts[2]) <= 4 && Number(mAns.text) === Number(mParts[0]) + Number(mParts[2]));
-check('stop math: visual дві групи машинок', tMath.visual.emoji === '🚗' && tMath.visual.count === Number(mParts[0]) && tMath.visual.emoji2 === '🚙' && tMath.visual.count2 === Number(mParts[2]));
-p3.math.level = 3;
-const tSub = learning.makeStopTask(p3, 'roadwork', seqRng([0.1, 0.4, 0.6, 0.3]));
-check('stop sub: prompt a − b = ?', /^\d+ − \d+ = \?$/.test(tSub.prompt));
-const sParts = tSub.prompt.split(' ');
-const sAns = tSub.options.filter((o) => o.correct)[0];
-check('stop sub: відповідь = різниця >= 1', Number(sAns.text) === Number(sParts[0]) - Number(sParts[2]) && Number(sAns.text) >= 1);
-check('stop sub: say містить мінус', tSub.say.indexOf('мінус') >= 0);
+  check('місії рівня ' + level + ': усе розв’язне й одна відповідь', ok);
+  check('ряди чисел рівня ' + level + ' сягають далі десяти', big > 10 && big <= 50);
+}
+check('місії чергуються', [0, 1, 2, 3, 4].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).kind).join() === 'word,steps,missing,sums,word');
+const bar = learning.makeMission(learning.createProgress());
+check('смужка місії: клітинки й картинка', learning.missionBar(bar, bar.tasks[0]).slots.length === bar.word[0].length && learning.missionBar(bar, bar.tasks[0]).pic === bar.word[1] && learning.missionBar(bar, bar.tasks[5]).text);
 
 // --- applyAnswer: адаптивність ---
 const p4 = learning.createProgress();
@@ -101,12 +67,12 @@ check('applyAnswer: streak скинуто після підйому', p4.letters
 p4.letters.level = learning.MAX_LEVEL.letters;
 p4.letters.streak = 2;
 learning.applyAnswer(p4, 'letters', true);
-check('applyAnswer: рівень не вище MAX_LEVEL', p4.letters.level === 7);
+check('applyAnswer: рівень не вище MAX_LEVEL', p4.letters.level === 3);
 check('applyAnswer: streak скинуто на стелі', p4.letters.streak === 0);
 learning.applyAnswer(p4, 'letters', false);
 check('applyAnswer: помилка -> streak -1', p4.letters.streak === -1);
 learning.applyAnswer(p4, 'letters', false);
-check('applyAnswer: 2 помилки -> рівень вниз', p4.letters.level === 6);
+check('applyAnswer: 2 помилки -> рівень вниз', p4.letters.level === 2);
 check('applyAnswer: streak 0 після зниження', p4.letters.streak === 0);
 const p5 = learning.createProgress();
 learning.applyAnswer(p5, 'math', false);
@@ -148,7 +114,7 @@ check('deserialize: null -> дефолт', learning.deserialize(null).stars === 
 check('deserialize: зіпсований JSON -> дефолт', learning.deserialize('{oops').letters.level === 0);
 const partial = learning.deserialize('{"stars": 5}');
 check('deserialize: часткові дані merge з дефолтами', partial.stars === 5 && partial.numbers.level === 0 && Array.isArray(partial.stickers));
-check('deserialize: level клемп до MAX', learning.deserialize('{"letters":{"level":99,"streak":0}}').letters.level === 7);
+check('deserialize: level клемп до MAX', learning.deserialize('{"letters":{"level":99,"streak":0}}').letters.level === 3);
 
 // --- фініш: машина для наступного рівня ---
 const gar = learning.createProgress();
@@ -178,9 +144,9 @@ check('усе зібрано: машина є й далі, наліпки нем
 const mine = learning.createProgress(); mine.stars = 4; mine.stickers = ['race'];
 const kept = mine.letters;
 learning.merge(mine, '{"v":1,"letters":{"level":5,"streak":1},"stars":900,"races":40,"cars":["moto","police"],"stickers":["jeep"]}');
-check('злиття: нічого не губиться', mine.races === 40 && mine.stars === 900 && mine.cars.join() === 'moto,police' && mine.stickers.join() === 'race,jeep' && mine.letters.level === 5);
+check('злиття: нічого не губиться', mine.races === 40 && mine.stars === 900 && mine.cars.join() === 'moto,police' && mine.stickers.join() === 'race,jeep' && mine.letters.level === 3);
 check('злиття: об’єкт той самий', mine.letters === kept);
 learning.merge(mine, null);
-check('злиття з порожнім сховищем', mine.races === 40 && mine.letters.level === 5);
+check('злиття з порожнім сховищем', mine.races === 40 && mine.letters.level === 3);
 
 done();

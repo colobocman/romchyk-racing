@@ -21,6 +21,9 @@
   let hud = null;
   let hudStars = null;
   let hudCar = null;
+  let hudPlace = null;
+  let hudTurbo = null;
+  let placeShown = 0;
   let taskEl = null;
   let taskButtons = [];
 
@@ -139,6 +142,16 @@
     track.appendChild(hudCar);
     track.appendChild(el('div', 'hud-track-flag', '🏁'));
     hud.appendChild(track);
+    hudPlace = el('div', 'hud-place', '');
+    hud.appendChild(hudPlace);
+    hudTurbo = el('button', 'btn hud-turbo', '🚀');
+    hudTurbo.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cb.onTurbo) cb.onTurbo();
+    });
+    hudTurbo.disabled = true;
+    hud.appendChild(hudTurbo);
     hud.appendChild(mute);
     hud.appendChild(home);
     ui.appendChild(hud);
@@ -148,9 +161,30 @@
     if (hudStars && data && typeof data.stars === 'number') {
       hudStars.textContent = '⭐ ' + data.stars;
     }
+    if (hudTurbo && data && typeof data.turbo === 'number') {
+      hudTurbo.disabled = !data.turbo;
+      hudTurbo.setAttribute('data-n', data.turbo || '');
+    }
+    if (hudPlace && data && data.place && data.place !== placeShown) {
+      placeShown = data.place;
+      hudPlace.textContent = ['🥇', '🥈', '🥉'][data.place - 1] || '4️⃣';
+    }
     if (hudCar && data && typeof data.distance === 'number') {
       hudCar.style.left = (Math.max(0, Math.min(1, data.distance)) * 100).toFixed(1) + '%';
     }
+  };
+
+  // Смужка місії: картинка й клітинки слова чи ряду чисел, або приклад.
+  screens.showMission = function (bar) {
+    screens.hidePrompt();
+    if (!bar || (!bar.slots && !bar.text)) return;
+    promptEl = el('div', 'hud-prompt hud-mission');
+    if (bar.pic) promptEl.appendChild(el('span', 'hud-mission-pic', bar.pic));
+    if (bar.text) promptEl.appendChild(el('span', 'hud-mission-text', bar.text));
+    (bar.slots || []).forEach(function (v, i) {
+      promptEl.appendChild(el('span', 'hud-slot' + (v ? ' full' : i === bar.now ? ' now' : ''), v || (i === bar.now ? '?' : '')));
+    });
+    ui.appendChild(promptEl);
   };
 
   screens.hideHUD = function () {
@@ -158,6 +192,8 @@
     hud = null;
     hudStars = null;
     hudCar = null;
+    hudPlace = hudTurbo = null;
+    placeShown = 0;
   };
 
   // --- Оверлей завдань (сюжетні зупинки) ---
