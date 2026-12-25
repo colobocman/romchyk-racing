@@ -1,4 +1,4 @@
-// Журнал гри для батьків. Один і той самий файл у п'яти іграх (оригінал — romchyk-road/js/stats.js).
+// Журнал гри для батьків. Один і той самий файл у всіх іграх (найновіший — romchyk-games/crane/js/stats.js).
 // Усе лишається на цьому пристрої: жодних запитів у мережу. Ігри живуть на одній адресі,
 // тож сховище спільне, і екран показує всі разом.
 (function () {
@@ -6,7 +6,8 @@
   const KEY = 'romchyk-stats', KEEP = 500, IDLE = 60;
   const GAMES = {
     'romchyk-road': ['Намалюй дорогу!', '#1e88e5'], 'romchyk-game': ['Великі Перегони', '#e53935'],
-    'romchyk-racing': ['Гонщик', '#fb8c00'], 'romchyk-farm': ['Весела Ферма', '#43a047'], 'romchyk-train': ['Веселий потяг', '#8e24aa']
+    'romchyk-racing': ['Гонщик', '#fb8c00'], 'romchyk-farm': ['Весела Ферма', '#43a047'], 'romchyk-train': ['Веселий потяг', '#8e24aa'],
+    'romchyk-crane': ['Кран-будівельник', '#f9a825']
   };
   const tag = document.currentScript && document.currentScript.getAttribute('data-game');
   const game = GAMES[tag] ? tag : 'romchyk-road';
@@ -269,7 +270,8 @@
   // Додому, до вибору всіх ігор.
   const home = el('a', 'display:none;position:fixed;z-index:60;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.88);font-size:32px;line-height:58px;text-align:center;text-decoration:none;box-shadow:0 4px 0 rgba(0,0,0,.18);-webkit-touch-callout:none;user-select:none;-webkit-user-select:none', '🏠', document.body);
   home.id = 'homeBtn';
-  home.href = '../romchyk-games/';
+  // Кран живе в теці самого меню; попередні версії — на теку глибше (v1/).
+  home.href = (/\/v\d+\/[^/]*$/.test(location.pathname) ? '../' : '') + (game === 'romchyk-crane' ? '../' : '../romchyk-games/');
   home.setAttribute('aria-label', 'Усі ігри');
   home.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
   home.addEventListener('click', function (e) {

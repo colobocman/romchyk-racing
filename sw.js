@@ -1,4 +1,4 @@
-const CACHE = 'rg-v17';
+const CACHE = 'rg-v18';
 const FILES = [
   './',
   './index.html',
@@ -59,6 +59,7 @@ self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
+  if (/\/v1\//.test(url.pathname)) return; // у попередньої версії свій sw.js і свій кеш
   e.respondWith(
     caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' }).then(function (cached) {
       if (cached) return cached;
