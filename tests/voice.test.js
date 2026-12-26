@@ -32,7 +32,7 @@ for (let n = 0; n < 3000; n++) { // усе, що може спитати гра
   const p = learning.createProgress();
   p.races = n; p.math.level = p.numbers.level = (n >> 3) % 6; p.letters.level = n % 4;
   learning.makeMission(p).tasks.concat(['train', 'police', 'roadwork'].map(function (c) { return learning.makeStopTask(p, c); }))
-    .forEach(function (t) { if (t.say && texts.indexOf(t.say) < 0) texts.push(t.say); });
+    .forEach(function (t) { [t.say, t.then].forEach(function (x) { if (x && texts.indexOf(x) < 0) texts.push(x); }); });
 }
 sprites.CHARACTERS.forEach(function (c) { texts.push(c.hello); });
 sprites.CAR_TYPES.concat(learning.STICKERS).forEach(function (c) { texts.push(c.label); });

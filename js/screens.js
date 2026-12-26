@@ -175,6 +175,11 @@
     if (!bar || (!bar.slots && !bar.text)) return;
     promptEl = el('div', 'hud-prompt hud-mission' + (bar.done ? ' done' : ''));
     if (bar.pic) promptEl.appendChild(el('span', 'hud-mission-pic', bar.pic));
+    if (bar.items) { // лічити зручно п'ятірками
+      const box = el('span', 'hud-items');
+      for (let i = 0; i < bar.items.n; i++) box.appendChild(el('span', '', bar.items.emoji));
+      promptEl.appendChild(box);
+    }
     if (bar.text) promptEl.appendChild(el('span', 'hud-mission-text', bar.text));
     (bar.slots || []).forEach(function (v, i) {
       const pale = !v && bar.ghost ? bar.ghost[i] : '';

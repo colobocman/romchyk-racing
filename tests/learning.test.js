@@ -25,7 +25,13 @@ function sumOk(t) {
   const parts = t.prompt.replace(' = ?', '').replace('?', learning.rightOf(t)).split('=');
   return value(parts[0]) === (parts[1] ? value(parts[1]) : Number(learning.rightOf(t)));
 }
-const missingOk = (t) => t.word[0][t.at] === learning.rightOf(t) && t.options.every((o) => o.correct || (t.word[0].indexOf(o.text) < 0 && !(o.text === 'И' && t.word[0].includes('І')) && !(o.text === 'І' && t.word[0].includes('И')))) && t.prompt.indexOf('_') > 0;
+const missingOk = (t) => t.word[0][t.at] === learning.rightOf(t) && t.options.every((o) => o.correct || (t.word[0].indexOf(o.text) < 0 && !(o.text === 'И' && t.word[0].includes('І')) && !(o.text === 'І' && t.word[0].includes('И')))) && /[_?]/.test(t.prompt);
+// Візерунок: знаходимо найкоротший повтор і перевіряємо, що відповідь його продовжує.
+function patternOk(t) {
+  const row = t.prompt.replace(' ?', '').split(' ');
+  for (let n = 2; n <= 3; n++) if (row.every((x, i) => x === row[i % n])) return learning.rightOf(t) === row[row.length % n];
+  return false;
+}
 for (let level = 0; level <= 5; level++) {
   let ok = true, big = 0;
   for (let races = 0; races < 200; races++) {
@@ -40,7 +46,10 @@ for (let level = 0; level <= 5; level++) {
       ok = ok && row.length >= 5 && row.every((v, i) => v >= 1 && v <= 50 && (!i || v - row[i - 1] === m.step)) && m.slots[0] && m.slots[1] && !m.slots[2];
       big = Math.max(big, Math.max(...row));
     }
-    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= 10 && t.prompt.match(/\d+/g).every((n) => n <= 10) && (level >= 3 || t.prompt.split(/[+−]/).length === 2); if (t.word) ok = ok && missingOk(t); });
+    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= 10 && t.prompt.match(/\d+/g).every((n) => n <= 10) && (level >= 3 || t.prompt.split(/[+−]/).length === 2); if (t.kind === 'letter' && t.word) ok = ok && missingOk(t);
+      if (t.kind === 'picture') ok = ok && learning.rightOf(t) === t.word[1] && t.prompt.indexOf(t.word[0]) === 0;
+      if (t.kind === 'count') ok = ok && Number(learning.rightOf(t)) === t.items.n && t.items.n <= 10;
+      if (t.kind === 'pattern') ok = ok && patternOk(t); });
     ['train', 'police', 'roadwork'].forEach((c) => {
       const t = learning.makeStopTask(p, c);
       ok = ok && one(t) && uniq(t);
@@ -52,20 +61,25 @@ for (let level = 0; level <= 5; level++) {
   check('місії рівня ' + level + ': усе розв’язне й одна відповідь', ok);
   check('ряди чисел рівня ' + level + ': до десяти, лише на останньому трохи далі (' + big + ')', level < 4 ? big <= 10 : level === 4 ? big <= 13 : big > 10 && big <= 25);
 }
-check('місії чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).kind).join() === 'word,sums,word,missing,word,steps,word');
+check('місії чергуються', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).kind).join() === 'word,sums,picture,word,pattern,missing,word,count,sums,first,steps,word');
 const wordAt = (n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).word[0];
-check('перші слова: тато, мама, баба, ромчик', [0, 2, 4, 6].map(wordAt).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
+check('перші слова: тато, мама, баба, ромчик', [0, 3, 6, 11].map(wordAt).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
 check('слова на 3–4 літери, довший лише РОМЧИК', learning.WORDS.every((w) => w[0] === 'РОМЧИК' || (w[0].length >= 3 && w[0].length <= 4)));
-check('спершу слово видно блідим, далі ні', learning.makeMission(learning.createProgress()).ghost.join('') === 'ТАТО' && learning.makeMission(Object.assign(learning.createProgress(), { races: 6, letters: { level: 1, streak: 0 } })).ghost.join('') === 'РОМЧИК' && learning.makeMission(Object.assign(learning.createProgress(), { races: 8, letters: { level: 1, streak: 0 } })).ghost === null);
+check('слів багато: ' + learning.WORDS.length + ', картинки не повторюються', learning.WORDS.length >= 45 && new Set(learning.WORDS.map((w) => w[1])).size === learning.WORDS.length);
+check('за одне коло місій слово в коротких завданнях не повторюється', (() => {
+  const list = [2, 5, 9, 13].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).tasks.map((t) => t.word[0])).flat();
+  return new Set(list).size === 16;
+})());
+check('спершу слово видно блідим, далі ні', learning.makeMission(learning.createProgress()).ghost.join('') === 'ТАТО' && learning.makeMission(Object.assign(learning.createProgress(), { races: 11, letters: { level: 1, streak: 0 } })).ghost.join('') === 'РОМЧИК' && learning.makeMission(Object.assign(learning.createProgress(), { races: 14, letters: { level: 1, streak: 0 } })).ghost === null);
 check('пропущені літери: чотири гонки поспіль слова не повторюються', (() => {
-  const list = [3, 9, 15, 21].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).tasks.map((t) => t.word[0])).flat();
+  const list = [5, 16, 27, 38].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).tasks.map((t) => t.word[0])).flat();
   return list.length === 16 && new Set(list).size === 16;
 })());
 const v1 = learning.deserialize('{"v":1,"letters":{"level":3,"streak":1},"numbers":{"level":5,"streak":0},"math":{"level":5,"streak":0},"stars":80,"cars":["moto"],"stickers":[],"races":9}');
 check('після попередніх правил: зірки й рівень на місці, навчання з простого', v1.races === 9 && v1.stars === 80 && v1.math.level === 0 && v1.letters.level === 0 && learning.makeMission(v1).word[0] === 'ТАТО');
 v1.races++;
 check('далі місії йдуть за порядком і після перезавантаження', learning.makeMission(learning.deserialize(learning.serialize(v1))).kind === 'sums');
-["Порахуй", "Склади слово", "Знайди літеру", "Що йде далі?"].forEach((t) => check('картка перед стартом: ' + t, [0, 1, 3, 5].some((n) => { const g = learning.goal(learning.makeMission(Object.assign(learning.createProgress(), { races: n }))); return g.title === t && g.text; })));
+["Порахуй", "Склади слово", "Знайди літеру", "Що йде далі?", "Знайди картинку", "Що буде далі?", "Перша літера"].forEach((t) => check('картка перед стартом: ' + t, [0, 1, 2, 4, 5, 7, 9, 10].some((n) => { const g = learning.goal(learning.makeMission(Object.assign(learning.createProgress(), { races: n }))); return g.title === t && g.text; })));
 const bar = learning.makeMission(learning.createProgress());
 check('смужка місії: клітинки й картинка', learning.missionBar(bar, bar.tasks[0]).slots.length === bar.word[0].length && learning.missionBar(bar, bar.tasks[0]).pic === bar.word[1] && !learning.missionBar(bar, null).text);
 

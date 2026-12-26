@@ -20,17 +20,18 @@
     other: { item: '🎈', done: '💥', say: 'Порахуймо разом!' }
   };
 
-  // Яке завдання після якої місії. Три слова в колі місій чергують два завдання.
+  // Яке завдання після якої місії: на фініші робимо щось інше, ніж у дорозі.
   bonus.plan = function (mission, carId, races, rng) {
     rng = rng || Math.random;
-    if (mission.kind === 'word' && races % 4 !== 2) {
-      const wrong = utils.shuffle(learning.WORDS.filter(function (w) { return w[1] !== mission.word[1]; }), rng).slice(0, 2);
-      return { kind: 'picture', say: 'Знайди картинку до слова!', word: mission.word, cards: utils.shuffle([mission.word].concat(wrong), rng) };
+    const word = mission.word || mission.tasks[0].word, kind = mission.kind;
+    if (kind === 'first' || kind === 'word' && races % 2 === 0) {
+      const wrong = utils.shuffle(learning.WORDS.filter(function (w) { return w[1] !== word[1]; }), rng).slice(0, 2);
+      return { kind: 'picture', say: 'Знайди картинку до слова!', word: word, cards: utils.shuffle([word].concat(wrong), rng) };
     }
-    if (mission.kind === 'word') {
-      return { kind: 'letters', say: 'Склади слово!', word: mission.word, letters: utils.shuffle(mission.word[0].split(''), rng) };
+    if (kind === 'word' || kind === 'picture') {
+      return { kind: 'letters', say: 'Склади слово!', word: word, letters: utils.shuffle(word[0].split(''), rng) };
     }
-    if (mission.kind === 'missing') return { kind: 'wash', say: 'Помий машинку!' };
+    if (kind === 'missing' || kind === 'count') return { kind: 'wash', say: 'Помий машинку!' };
     const look = COUNT[carId] || COUNT.other;
     return { kind: 'count', say: look.say, item: look.item, done: look.done, n: utils.randInt(5, 8, rng) };
   };

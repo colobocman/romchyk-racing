@@ -12,7 +12,10 @@
   learning.WORDS = [
     ['ТАТО', '👨'], ['МАМА', '👩'], ['БАБА', '👵'], ['РОМЧИК', '👦'],
     ['КІТ', '🐱'], ['ДІМ', '🏠'], ['ПЕС', '🐶'], ['СИР', '🧀'], ['ЛЕВ', '🦁'], ['КИТ', '🐳'], ['НІС', '👃'], ['ЛИС', '🦊'],
-    ['ВОДА', '💧'], ['СЛОН', '🐘'], ['СОВА', '🦉'], ['ЗИМА', '❄️'], ['ВОВК', '🐺'], ['МОРЕ', '🌊', 'Море'], ['ГОРИ', '⛰️', 'Гори'], ['ДЖИП', '🚙', 'Джип']
+    ['ВОДА', '💧'], ['СЛОН', '🐘'], ['СОВА', '🦉'], ['ЗИМА', '❄️'], ['ВОВК', '🐺'], ['МОРЕ', '🌊', 'Море'], ['ГОРИ', '⛰️', 'Гори'], ['ДЖИП', '🚙', 'Джип'],
+    ['ДІД', '👴'], ['ОКО', '👁️'], ['РИБА', '🐟'], ['РУКА', '✋'], ['КОЗА', '🐐'], ['СУП', '🍲'], ['МЕД', '🍯'], ['ТОРТ', '🎂'], ['НОГА', '🦵'], ['ЗУБ', '🦷'],
+    ['ЛІС', '🌲'], ['ГРИБ', '🍄'], ['РОЗА', '🌹'], ['СІК', '🧃'], ['КРАБ', '🦀'], ['БИК', '🐂'], ['ЧАЙ', '🍵'], ['МИША', '🐭'], ['МІСТ', '🌉'], ['ВУХО', '👂'],
+    ['ЖАБА', '🐸'], ['ДИНЯ', '🍈'], ['ХЛІБ', '🍞'], ['ДОЩ', '🌧️'], ['КРАН', '🏗️'], ['ЛИСТ', '🍁'], ['КІНЬ', '🐴'], ['КЛЮЧ', '🔑'], ['ЇЖАК', '🦔']
   ];
   learning.wordKey = function (w) { return w[2] || w[0][0] + w[0].slice(1).toLowerCase() + '!'; };
 
@@ -100,6 +103,52 @@
     };
   };
 
+  // Слово — і картинки на табличках. Поки читати важко, слово ще й звучить, а картинки не схожі за першою літерою.
+  learning.makePicture = function (level, rng, word, wrong) {
+    const others = utils.shuffle(SHORT.filter(function (w) { return w !== word && (level > 1 || w[0][0] !== word[0][0]); }), rng).slice(0, wrong);
+    return {
+      kind: 'picture', skill: 'letters', word: word, prompt: word[0] + ' ?', say: 'Прочитай слово!', visual: null,
+      then: level < 3 ? learning.wordKey(word) : '',
+      options: options(word[1], others.map(function (w) { return w[1]; }), rng)
+    };
+  };
+
+  // Картинка й перша літера слова. Слово завжди звучить: літеру треба почути.
+  learning.makeFirst = function (rng, word, wrong) {
+    return {
+      kind: 'letter', skill: 'letters', word: word, at: 0, prompt: word[1] + ' ?', say: 'Яка перша літера?', visual: null,
+      then: learning.wordKey(word), options: options(word[0][0], letterWrong(word[0], wrong, rng), rng)
+    };
+  };
+
+  // Полічити картинки у смужці: спершу до 5, далі до 10.
+  const THINGS = ['🍎', '🐟', '🎈', '🚗', '🌼', '🍪'];
+  learning.makeCount = function (level, rng, wrong, thing) {
+    const n = utils.randInt(2 + Math.min(level, 2), [5, 7, 9][level] || 10, rng);
+    return {
+      kind: 'count', skill: 'numbers', prompt: '?', say: 'Скільки всього?', visual: null, items: { emoji: thing, n: n },
+      options: options(n, near(n, 1, wrong, rng), rng)
+    };
+  };
+
+  // Візерунок із картинок: червона, синя, червона, синя — а далі?
+  const LOOKS = [['🔴', '🔵', '⭐'], ['🍎', '🍌', '🍇'], ['🐱', '🐶', '🐰'], ['🚗', '🚌', '🚒']];
+  const REPEATS = [['01'], ['01', '001'], ['012', '001', '011']];
+  learning.makePattern = function (level, rng, wrong, look) {
+    const unit = utils.pick(REPEATS[Math.min(level, 2)], rng), three = utils.shuffle(look, rng);
+    const show = unit.length === 2 ? utils.randInt(4, 5, rng) : 5;
+    const at = function (i) { return three[unit[i % unit.length]]; };
+    const row = [];
+    for (let i = 0; i < show; i++) row.push(at(i));
+    const right = at(show), rest = three.filter(function (x) { return x !== right; });
+    // Спершу хибна картинка — та, що теж є у візерунку.
+    rest.sort(function (a, b) { return row.indexOf(b) - row.indexOf(a) || 0; });
+    return {
+      kind: 'pattern', skill: 'numbers', prompt: row.join(' ') + ' ?', say: 'Продовж візерунок!', visual: null,
+      options: options(right, rest.slice(0, wrong), rng)
+    };
+  };
+
   // Ряди чисел: до 10, і лише на останніх рівнях трохи далі. [крок, перше від, перше до, скільки чисел].
   const ROWS = [
     [[1, 1, 5, 6]],
@@ -115,9 +164,14 @@
     return { step: c[0], list: out };
   }
 
-  // --- Місія на всю гонку: одне слово, один ряд чисел або чотири приклади. Нічого не змішуємо. ---
-  learning.MISSIONS = ['word', 'sums', 'word', 'missing', 'word', 'steps'];
+  // --- Місія на всю гонку: один вид завдань, нічого не змішуємо. ---
+  // Одинадцять у колі: з трьома зупинками, трьома розкладами іграшок і шістьма трасами щоразу складаються інакше.
+  learning.MISSIONS = ['word', 'sums', 'picture', 'word', 'pattern', 'missing', 'word', 'count', 'sums', 'first', 'steps'];
+  const SPELL = learning.MISSIONS.filter(function (k) { return k === 'word'; }).length;
+  // Слова для коротких завдань ідуть по колу; кожен вид бере свою четвірку, тож вони довго не повторюються.
+  const READING = ['picture', 'missing', 'first'];
   const TASKS = 4;
+  const OPENING = { picture: 'Знайди картинку до слова!', count: 'Порахуймо разом!', pattern: 'Що буде далі?' };
   const GHOSTS = 4; // перші слова (ТАТО, МАМА, БАБА, РОМЧИК) завжди з блідою підказкою
   // Скільки гонок доїхали за нинішніми правилами.
   learning.turn = function (progress) { return Math.max(0, progress.races - (progress.start || 0)); };
@@ -126,7 +180,7 @@
     const turn = learning.turn(progress), per = learning.MISSIONS.length;
     const kind = learning.MISSIONS[turn % per];
     const m = { kind: kind, i: 0, slots: [], ghost: null, pic: '', tasks: [], word: null };
-    const words = Math.floor(turn / per) * 3 + Math.floor(turn % per / 2); // скільки слів уже складали
+    const words = Math.floor(turn / per) * SPELL + learning.MISSIONS.slice(0, turn % per).filter(function (k) { return k === 'word'; }).length; // скільки слів уже складали
     if (kind === 'word') {
       const w = m.word = learning.WORDS[words % learning.WORDS.length], level = progress.letters.level;
       m.pic = w[1];
@@ -144,10 +198,18 @@
       });
     } else {
       const seen = {};
+      const letters = progress.letters.level, numbers = progress.numbers.level, cycle = Math.floor(turn / per);
       while (m.tasks.length < TASKS) {
-        const t = kind === 'missing' ? learning.makeMissing(progress.letters.level, rng, null, wrongs(progress.letters.level), SHORT[(Math.floor(turn / per) * TASKS + m.tasks.length) % SHORT.length]) // слова йдуть по колу й не повторюються
+        const i = m.tasks.length;
+        const w = SHORT[((cycle * READING.length + READING.indexOf(kind)) * TASKS + i) % SHORT.length];
+        const t = kind === 'picture' ? learning.makePicture(letters, rng, w, wrongs(letters))
+          : kind === 'first' ? learning.makeFirst(rng, w, wrongs(letters))
+          : kind === 'count' ? learning.makeCount(numbers, rng, wrongs(numbers), THINGS[(cycle + i) % THINGS.length])
+          : kind === 'pattern' ? learning.makePattern(numbers, rng, wrongs(numbers), LOOKS[i])
+          : kind === 'missing' ? learning.makeMissing(letters, rng, null, wrongs(letters), w)
           : learning.makeSum(progress.math.level, rng, wrongs(progress.math.level));
-        const key = t.word ? t.word[0] : t.prompt;
+        if (!i && OPENING[kind]) t.say = OPENING[kind];
+        const key = t.word ? t.word[0] : t.items ? t.items.n : t.prompt;
         if (seen[key]) continue;
         seen[key] = true;
         m.tasks.push(t);
@@ -160,12 +222,16 @@
     if (m.kind === 'word') return { title: 'Склади слово', pic: m.pic, text: m.word[0] };
     if (m.kind === 'steps') return { title: 'Що йде далі?', pic: '🔢', text: m.slots[0] + ' ' + m.slots[1] + ' ?' };
     if (m.kind === 'missing') return { title: 'Знайди літеру', pic: '', text: m.tasks[0].prompt };
+    if (m.kind === 'first') return { title: 'Перша літера', pic: '', text: m.tasks[0].prompt };
+    if (m.kind === 'picture') return { title: 'Знайди картинку', pic: '', text: m.tasks[0].prompt };
+    if (m.kind === 'pattern') return { title: 'Що буде далі?', pic: '', text: m.tasks[0].prompt };
+    if (m.kind === 'count') return { title: 'Порахуй', pic: '', text: m.tasks[0].items.emoji + ' ?' };
     return { title: 'Порахуй', pic: '', text: m.tasks[0].prompt };
   };
   learning.rightOf = function (task) { return task.options.filter(function (o) { return o.correct; })[0].text; };
   // Що показує смужка місії: ряд клітинок або приклад.
   learning.missionBar = function (m, task) {
-    if (task && task.slot === undefined) return { pic: '', text: task.prompt, slots: null, now: -1 };
+    if (task && task.slot === undefined) return { pic: '', text: task.prompt, items: task.items, slots: null, now: -1 };
     return { pic: m.pic, text: '', slots: m.slots.slice(), ghost: m.ghost, now: task ? task.slot : -1 };
   };
 

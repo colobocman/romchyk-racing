@@ -63,6 +63,7 @@
     return best;
   };
 
+  const READABLE = /^[\dА-ЯҐЄІЇ]/; // відповідь — літера чи число, а не картинка
   const PRAISES = events.PRAISES = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Вау, правильно!', 'Оце швидкість!', 'Ти справжній гонщик!'];
   // Після хибної таблички їдемо далі без докору, щоразу з іншою фразою.
   const ONWARD = events.ONWARD = ['Їдемо далі!', 'Поїхали!', 'Повний вперед!'];
@@ -160,6 +161,7 @@
       ev.signs.forEach(function (s) { ev.seg.sprites.push(s); });
       showBar();
       if (ev.task.say) audio.speak(ev.task.say, true); // після похвали за попереднє завдання, не перебиваючи її
+      if (ev.task.then) audio.speak(ev.task.then, true); // слово, про яке питаємо
     }
 
     function rightText(ev) {
@@ -180,7 +182,7 @@
 
     // Журнал для батьків: що питали й чи вийшло з першого разу.
     function note(ev, correct) {
-      if (!root.stats) return;
+      if (!root.stats || !READABLE.test(rightText(ev))) return;
       const math = ev.task.skill === 'math';
       root.stats.answer(math ? 'math' : ev.task.skill === 'letters' ? 'letter' : 'number',
         math ? ev.task.prompt.replace(' = ?', '').replace(' + ? = ', ' + ' + rightText(ev) + ' = ') : rightText(ev), correct);
@@ -194,7 +196,7 @@
       ev.signs.forEach(function (s, i) { s.state = ev.task.options[i].correct ? 'good' : 'bad'; });
       learning.applyAnswer(progress, ev.task.skill, correct);
       note(ev, correct);
-      const right = rightText(ev), voiced = !/^\d\d/.test(right) || right === '10' || audio.has(right + '!');
+      const right = rightText(ev), voiced = READABLE.test(right) && !/^\d\d/.test(right) || audio.has(right + '!');
       const slot = ev.task.slot;
       if (slot !== undefined) mission.slots[slot] = right;
       mission.i++;
