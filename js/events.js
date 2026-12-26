@@ -82,9 +82,9 @@
     }
 
     // Перед стартом кажемо, що складаємо.
-    ctrl.announce = function () {
+    ctrl.announce = function (queue) {
       if (mission.kind === 'word') {
-        audio.speak('Склади слово!');
+        audio.speak('Склади слово!', queue);
         audio.speak(learning.wordKey(mission.word), true);
       }
     };

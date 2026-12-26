@@ -45,27 +45,26 @@ html, body {
 #ui .btn-small:active { box-shadow: 0 2px 0 #1565C0; }
 #ui .hidden { display: none; }
 #ui .btn-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
-/* Картки: розмір рахуємо від екрана, щоб усі картки й «Далі» завжди вміщались. */
+/* Картки: розмір рахуємо від екрана, щоб усі картки завжди вміщались. */
 #ui .cards {
   --cols: 4; --rows: 1; --gap: 14px;
   --cw: min(190px, calc((100vw - 32px) / var(--cols) - var(--gap)));
-  --ch: min(200px, calc((100vh - 200px) / var(--rows) - var(--gap)));
+  --ch: min(200px, calc((100vh - 120px) / var(--rows) - var(--gap)));
   display: grid; gap: var(--gap); justify-content: center;
   grid-template-columns: repeat(var(--cols), var(--cw)); grid-auto-rows: var(--ch);
 }
 @supports (height: 100dvh) {
-  #ui .cards { --ch: min(200px, calc((100dvh - 200px) / var(--rows) - var(--gap))); }
-  #ui .cards-6 { --ch: min(230px, calc((100dvh - 200px) / var(--rows) - var(--gap))); }
+  #ui .cards { --ch: min(200px, calc((100dvh - 120px) / var(--rows) - var(--gap))); }
+  #ui .cards-6 { --ch: min(230px, calc((100dvh - 120px) / var(--rows) - var(--gap))); }
 }
 /* Шість трас: картка — велика картинка з назвою на смужці */
 #ui .cards-6 {
   --cols: 3; --rows: 2;
   --cw: min(300px, calc((100vw - 32px) / var(--cols) - var(--gap)));
-  --ch: min(230px, calc((100vh - 200px) / var(--rows) - var(--gap)));
+  --ch: min(230px, calc((100vh - 120px) / var(--rows) - var(--gap)));
 }
 #ui .cards-10 { --cols: 5; --rows: 2; }
 #ui .card-locked { background: rgba(255, 255, 255, 0.55); box-shadow: none; }
-#ui .screen-cards .btn-next.hidden { display: block; visibility: hidden; } /* місце під «Далі» є завжди — картки не стрибають */
 #ui .card {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 8px; min-width: 0; min-height: 0; box-sizing: border-box; background: #fff;
@@ -81,6 +80,8 @@ html, body {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; background: rgba(255, 255, 255, 0.92);
   font-size: clamp(18px, 3vmin + 6px, 28px); font-weight: bold;
 }
+#ui .menu-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+#ui .menu-next { font-size: 26px; font-weight: bold; color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
 #ui .card-emoji { font-size: 64px; line-height: 1; }
 /* HUD */
 #ui .hud { position: absolute; inset: 0; pointer-events: none; }
@@ -193,6 +194,7 @@ html, body {
 #ui .hud-slot.now.ghost { color: #E65100; }
 #ui .hud-slot.pop { animation: slot-pop 0.6s ease-out; }
 #ui .hud-mission.done { background: #C8E6C9; }
+@keyframes mission-in { from { opacity: 0; } }
 @keyframes slot-pop { 30% { transform: scale(1.7); } }
 #ui .hud-goal {
   position: absolute; left: 50%; bottom: 10vh; transform: translateX(-50%); pointer-events: none; text-align: center;
@@ -304,7 +306,9 @@ html, body {
   #ui .hud-place { top: 132px; }
   #ui .cards-4 { --cols: 2; --rows: 2; }
   #ui .cards-6 { --cols: 2; --rows: 3; }
-  #ui .cards-10 { --cols: 2; --rows: 5; }
+  #ui .cards-10 { --cols: 2; --rows: 5; --gap: 10px; }
+  #ui .cards-10 .card { padding: 2px 2px 4px; gap: 0; }
+  #ui .cards-10 .card-label { font-size: 12px; }
   #ui .album-grid { --cols: 4; --rows: 6; }
 }
 @media (max-width: 480px) and (orientation: portrait) {
@@ -326,15 +330,17 @@ html, body {
   #ui .btn { min-height: 52px; font-size: 26px; padding: 8px 26px; }
   #ui .btn-big { font-size: 38px; padding: 12px 44px; }
   #ui .btn-corner { min-height: 48px; width: 48px; height: 48px; padding: 0; }
-  #ui .cards { --gap: 10px; --ch: min(170px, calc((100vh - 130px) / var(--rows) - var(--gap))); }
-  #ui .cards-6 { --cw: min(250px, calc((100vw - 32px) / var(--cols) - var(--gap))); --ch: min(150px, calc((100vh - 116px) / var(--rows) - var(--gap))); }
+  #ui .cards { --gap: 10px; --ch: min(170px, calc((100vh - 76px) / var(--rows) - var(--gap))); }
+  #ui .cards-6 { --cw: min(250px, calc((100vw - 32px) / var(--cols) - var(--gap))); --ch: min(150px, calc((100vh - 76px) / var(--rows) - var(--gap))); }
   #ui .go-picture { width: 70px; height: 42px; }
   #ui .cards-10 { --gap: 8px; }
   #ui .cards-10 .card { padding: 4px; gap: 2px; }
   #ui .album-grid { --cell: min(90px, calc((100vw - 32px) / var(--cols) - 8px), calc((100vh - 80px) / var(--rows) - 8px)); }
   #ui .scene-road { height: 64px; }
   #ui .hud-prompt { top: 64px; padding: 4px 6px 4px 16px; }
-  #ui .hud-mission { padding: 4px 12px; }
+  /* Таблички з літерами їдуть посередині, тож смужка місії стоїть у кутку, а шлях — праворуч */
+  #ui .hud-mission { top: 8px; left: 66px; transform: none; padding: 4px 12px; animation-name: mission-in; }
+  #ui .hud-track { top: 30px; left: auto; right: 84px; transform: none; width: 22vw; }
   #ui .hud-toast { top: 112px; }
   #ui .btn.hud-turbo { height: 68px; min-width: 68px; font-size: 28px; }
   #ui .hud-place { top: 64px; width: 48px; font-size: 34px; }

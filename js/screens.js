@@ -107,10 +107,10 @@
   screens.show = function (name, data) {
     screens.hide();
     let scr = null;
-    if (name === 'menu') scr = buildMenu();
+    if (name === 'menu') scr = buildMenu(data || {});
     else if (name === 'player') scr = buildPlayer();
     else if (name === 'car') scr = buildCar(data || {});
-    else if (name === 'track') scr = buildTrack();
+    else if (name === 'track') scr = buildTrack(data || {});
     else if (name === 'album') scr = buildAlbum(data || {});
     else if (name === 'finish') scr = buildFinish(data || {});
     if (!scr) return;
@@ -349,7 +349,8 @@
 
   // --- Білдери екранів (кроки 5–7) ---
 
-  function buildMenu() {
+  // next — {track, level}: гонки вже були, тож «ГРАТИ» одразу пускає наступний рівень.
+  function buildMenu(data) {
     const s = el('div', 'screen screen-menu');
     decorScreen(s);
     s.appendChild(buildMuteButton());
@@ -361,33 +362,46 @@
       if (cb.onPlay) cb.onPlay();
     });
     hero.appendChild(play);
+    const row = el('div', 'menu-row');
+    if (data.next) {
+      hero.appendChild(el('div', 'menu-next', data.next.track.emoji + ' Рівень ' + data.next.level));
+      const pick = el('button', 'btn btn-small', '🏎️ Вибрати');
+      pick.setAttribute('aria-label', 'Вибрати гонщика, машинку й трасу');
+      pick.addEventListener('click', function () {
+        root.audio.sfx('click');
+        if (cb.onChoose) cb.onChoose();
+      });
+      row.appendChild(pick);
+    }
     const album = el('button', 'btn btn-small', '📒 Наліпки');
     album.addEventListener('click', function () {
       root.audio.sfx('click');
       if (cb.onAlbum) cb.onAlbum();
     });
-    hero.appendChild(album);
+    row.appendChild(album);
+    hero.appendChild(row);
     s.appendChild(hero);
     root.audio.speak(SAY.menu);
     return s;
   }
 
+  const PICK_MS = 450; // стільки видно, що саме вибрано
   // isLocked — картку ще не виграно: її видно силуетом, вибрати не можна.
-  function buildCardScreen(titleText, items, renderCard, speakFor, onDone, isLocked) {
+  function buildCardScreen(titleText, items, renderCard, speakFor, onDone, isLocked, queue) {
     const s = el('div', 'screen screen-cards');
     decorScreen(s);
     s.appendChild(buildMuteButton());
     const hero = el('div', 'menu-hero');
     hero.appendChild(el('h2', 'title', titleText));
     const grid = el('div', 'cards cards-' + items.length);
-    const next = el('button', 'btn btn-next hidden', 'Далі ▶');
-    let picked = null;
+    let picked = null; // дотик до картинки одразу веде далі, окремої кнопки немає
     items.forEach(function (item) {
       const card = el('button', 'card');
       renderCard(card, item);
       const locked = !!isLocked && isLocked(item);
       if (locked) card.classList.add('card-locked');
       card.addEventListener('click', function () {
+        if (picked) return;
         if (locked) {
           card.classList.remove('shake');
           void card.offsetWidth;
@@ -396,23 +410,16 @@
           return;
         }
         picked = item;
-        const all = grid.querySelectorAll('.card');
-        for (let i = 0; i < all.length; i++) all[i].classList.remove('selected');
         card.classList.add('selected');
         root.audio.sfx('pop');
         root.audio.speak(speakFor(item));
-        next.classList.remove('hidden');
+        setTimeout(function () { if (s.isConnected) onDone(item); }, PICK_MS);
       });
       grid.appendChild(card);
     });
-    next.addEventListener('click', function () {
-      root.audio.sfx('click');
-      if (picked) onDone(picked);
-    });
     hero.appendChild(grid);
-    hero.appendChild(next);
     s.appendChild(hero);
-    root.audio.speak(titleText);
+    root.audio.speak(titleText, queue); // назву вибраного договорюємо
     return s;
   }
 
@@ -436,12 +443,12 @@
     return buildCardScreen(SAY.car, root.sprites.CAR_TYPES.concat(gifts),
       function (card, car) {
         const cv = document.createElement('canvas');
-        cv.width = 300; cv.height = 240;
+        cv.width = 300; cv.height = 215;
         const ctx = cv.getContext('2d');
         const gift = gifts.indexOf(car) >= 0;
         // Звичайні машини — в повороті, подаровані вищі, тож показуємо їх збоку й менші.
-        if (gift) root.sprites.drawCar(ctx, 158, 212, 150, car, { view: -0.75 });
-        else root.sprites.drawCar(ctx, 158, 200, 190, car, { steer: -0.85 }); // у три чверті
+        if (gift) root.sprites.drawCar(ctx, 156, 203, 150, car, { view: -0.75 });
+        else root.sprites.drawCar(ctx, 156, 194, 205, car, { steer: -0.85 }); // у три чверті
         if (locked(car)) {
           ctx.globalCompositeOperation = 'source-atop';
           ctx.fillStyle = '#90A4AE';
@@ -452,7 +459,7 @@
         if (locked(car)) card.setAttribute('aria-label', 'Цю машину ще треба виграти');
       },
       function (car) { return car.say || car.label; },
-      function (car) { if (cb.onCarPicked) cb.onCarPicked(car); }, locked);
+      function (car) { if (cb.onCarPicked) cb.onCarPicked(car); }, locked, !!data.queue);
   }
 
   // Картинка траси — справжній кадр гонки: дорога, узбіччя й машинка саме такі, як будуть.
@@ -467,7 +474,7 @@
     r.draw();
   }
 
-  function buildTrack() {
+  function buildTrack(data) {
     return buildCardScreen(SAY.track, root.tracks.TRACKS,
       function (card, tr) {
         card.classList.add('card-track');
@@ -478,7 +485,7 @@
         card.appendChild(el('div', 'card-label', tr.emoji + ' ' + tr.name));
       },
       function (tr) { return tr.name; },
-      function (tr) { if (cb.onTrackPicked) cb.onTrackPicked(tr); });
+      function (tr) { if (cb.onTrackPicked) cb.onTrackPicked(tr); }, null, !!data.queue);
   }
 
   // Альбом: зібрані наліпки кольорові, решта — сірі силуети «ще попереду».

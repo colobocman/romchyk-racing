@@ -1024,13 +1024,14 @@
         if (seg.p1.camera.z <= road.camDepth || seg.p2.screen.y >= seg.p1.screen.y || seg.p2.screen.y >= maxY) continue;
         const p1 = seg.p1.screen;
         const p2 = seg.p2.screen;
-        const low = p1.y + (surge > 0 ? 1 : 0); // коли світ збільшено, смуги мають трохи перекриватись, інакше між ними щілини
+        const lap = surge > 0 ? 1 : 0;   // коли світ збільшено, смуги мають перекриватись, інакше між ними щілини:
+        const under = p1.y + lap, low = under + lap; // дорога заходить далі за землю
         const light = seg.color === 0;
         if (!floating) {
           ctx.fillStyle = light ? pal.groundAlt : pal.ground;
-          ctx.fillRect(0, p2.y, W, low - p2.y);
+          ctx.fillRect(0, p2.y, W, under - p2.y);
         } else if (segIdx % 3 === 0) spaceDust(p1, segIdx, H);
-        if (trackDef.glow) polygon(p1.x - p1.w * 1.32, low, p1.x + p1.w * 1.32, low, p2.x + p2.w * 1.32, p2.y, p2.x - p2.w * 1.32, p2.y, trackDef.glow);
+        if (trackDef.glow) polygon(p1.x - p1.w * 1.32, under, p1.x + p1.w * 1.32, under, p2.x + p2.w * 1.32, p2.y, p2.x - p2.w * 1.32, p2.y, trackDef.glow);
         polygon(p1.x - p1.w - p1.w / 6, low, p1.x - p1.w, low, p2.x - p2.w, p2.y, p2.x - p2.w - p2.w / 6, p2.y, light ? pal.rumbleA : pal.rumbleB);
         polygon(p1.x + p1.w + p1.w / 6, low, p1.x + p1.w, low, p2.x + p2.w, p2.y, p2.x + p2.w + p2.w / 6, p2.y, light ? pal.rumbleA : pal.rumbleB);
         const rainbow = trackDef.rainbow; // райдужна дорога: кольори плавно міняються вздовж

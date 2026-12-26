@@ -646,7 +646,7 @@
   // state: '' | 'active' (машина їде саме в ці ворота) | 'good' | 'bad'.
   const SIGN_COLORS = {
     '': { frame: '#1565C0', board: '#FFFFFF', text: '#0D2B6B' },
-    active: { frame: '#FF9800', board: '#FFF59D', text: '#0D2B6B' },
+    active: { frame: '#FFFFFF', board: '#FFFFFF', text: '#0D2B6B' },
     good: { frame: '#2E7D32', board: '#A5D6A7', text: '#1B5E20' },
     bad: { frame: '#90A4AE', board: '#ECEFF1', text: '#78909C' }
   };
@@ -660,9 +660,24 @@
     ctx.fillStyle = '#CFD8DC';
     ctx.fillRect(x - w / 2, top + h * 0.3, post, groundY - top - h * 0.3);
     ctx.fillRect(x + w / 2 - post, top + h * 0.3, post, groundY - top - h * 0.3);
+    // «Їдеш сюди» — біла товста рамка й стрілка під табличкою: колір не має підказувати, чи це правильно.
+    const grow = state === 'active' ? post * 0.9 : 0;
+    if (grow) { // темний обідок, щоб білу рамку було видно й на снігу
+      const e = grow + Math.max(1, post * 0.3);
+      ctx.fillStyle = '#0D2B6B';
+      roundedRect(ctx, x - w / 2 - post * 0.3 - e, top - e, w + post * 0.6 + e * 2, h + e * 2, w * 0.16);
+      ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - w * 0.18, top + h + grow); ctx.lineTo(x + w * 0.18, top + h + grow); ctx.lineTo(x, top + h + grow + w * 0.19); ctx.closePath(); ctx.fill();
+    }
     ctx.fillStyle = c.frame;
-    roundedRect(ctx, x - w / 2 - post * 0.3, top, w + post * 0.6, h, w * 0.12);
+    roundedRect(ctx, x - w / 2 - post * 0.3 - grow, top - grow, w + post * 0.6 + grow * 2, h + grow * 2, w * 0.14);
     ctx.fill();
+    if (grow) {
+      ctx.beginPath(); ctx.moveTo(x - w * 0.14, top + h + grow); ctx.lineTo(x + w * 0.14, top + h + grow); ctx.lineTo(x, top + h + grow + w * 0.14); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1565C0';
+      roundedRect(ctx, x - w / 2 - post * 0.3, top, w + post * 0.6, h, w * 0.12);
+      ctx.fill();
+    }
     ctx.fillStyle = c.board;
     roundedRect(ctx, x - w / 2 + w * 0.06, top + w * 0.09, w * 0.88, h - w * 0.18, w * 0.07);
     ctx.fill();

@@ -12,6 +12,7 @@
 
   const PROGRESS_KEY = 'rg2_progress';
   const OLD_KEY = 'rg_progress'; // попередня версія у v1/: звідти беремо лише виграні машини
+  const LAST_KEY = 'rg2_last';     // хто, на чому й де поїде далі
   const MUTED_KEY = 'rg_muted';
   const MUSIC_KEY = 'rg_music';
 
@@ -120,14 +121,30 @@
     else if (text) { audio.sfx('click'); audio.speak(['', 'Один', 'Два', 'Три'][Number(text)]); }
   }
 
+  function remember(car, track) {
+    storageSet(LAST_KEY, JSON.stringify({ who: chosen.charDef.id, car: car.id, track: track.id }));
+  }
+  // Повертає збережений вибір; false — ще не грали або запис зіпсований.
+  function recall() {
+    try {
+      const last = JSON.parse(storageGet(LAST_KEY));
+      const by = function (list, id) { return list.filter(function (x) { return x.id === id; })[0]; };
+      const who = by(sprites.CHARACTERS, last.who), car = sprites.car(last.car), track = by(root.tracks.TRACKS, last.track);
+      if (!who || !car || !track) return false;
+      chosen.charDef = who; chosen.carDef = car; chosen.trackDef = track;
+      return true;
+    } catch (e) { return false; }
+  }
+
   function showMenu() {
     if (updateReady) { location.reload(); return; }
     menuOpen = true;
-    screens.show('menu');
+    screens.show('menu', { next: recall() && { track: chosen.trackDef, level: progress.races + 1 } });
   }
 
   // Спершу дрон показує, що чекає на трасі; дотик його пропускає.
-  function startRace() {
+  function startRace(queue) {
+    remember(chosen.carDef, chosen.trackDef);
     screens.hide();
     learning.merge(progress, storageGet(PROGRESS_KEY));
     r = race.create({
@@ -157,7 +174,7 @@
       screens.showGoal(learning.goal(ctrl.mission), 'Рівень ' + (progress.races + 1));
     } else audio.startEngine(chosen.carDef.id);
     audio.playMusic(chosen.trackDef.id);
-    ctrl.announce();
+    ctrl.announce(queue === true);
   }
 
   function stopRace() {
@@ -190,6 +207,7 @@
     if (root.stats) root.stats.level(chosen.carDef.label);
     const gift = learning.awardGift(progress, chosen.carDef.id);
     saveProgress();
+    remember(sprites.car(gift.car), root.tracks.next(chosen.trackDef));
     finishTimer = setTimeout(function () {
       finishTimer = null;
       chosen.carDef = sprites.car(gift.car); // наступний рівень — уже на цій машині
@@ -212,6 +230,11 @@
       onPlay: function () {
         audio.init();
         menuOpen = false;
+        if (recall()) startRace(); else screens.show('player');
+      },
+      onChoose: function () {
+        audio.init();
+        menuOpen = false;
         screens.show('player');
       },
       onAlbum: function () {
@@ -221,15 +244,15 @@
       },
       onPlayerPicked: function (charDef) {
         chosen.charDef = charDef;
-        screens.show('car', { cars: progress.cars });
+        screens.show('car', { cars: progress.cars, queue: true });
       },
       onCarPicked: function (carDef) {
         chosen.carDef = carDef;
-        screens.show('track');
+        screens.show('track', { queue: true });
       },
       onTrackPicked: function (trackDef) {
         chosen.trackDef = trackDef;
-        startRace();
+        startRace(true);
       },
       onNextLevel: function (trackDef) {
         chosen.trackDef = trackDef;
