@@ -135,6 +135,33 @@ html, body {
 #ui .task-options { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
 #ui .task-option { font-family: Arial, Helvetica, sans-serif; font-weight: 900; min-width: 96px; background: #1E88E5; box-shadow: 0 6px 0 #1565C0; }
 #ui .task-option:active { box-shadow: 0 2px 0 #1565C0; }
+/* Завдання на фініші */
+#ui .screen-bonus { background: linear-gradient(#4FC3F7, #B3E5FC 60%, #81C784 60%, #66BB6A); }
+#ui .bonus-box { display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 3vmin, 26px); }
+#ui .bonus-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(8px, 2.4vmin, 20px); max-width: min(94vw, 900px); }
+#ui .bonus-word, #ui .bonus-number, #ui .bonus-slot, #ui .bonus-letter { font-family: Arial, Helvetica, sans-serif; font-weight: 900; color: #0D2B6B; line-height: 1.15; }
+#ui .bonus-word { font-size: clamp(44px, 14vmin, 110px); background: #fff; border-radius: 24px; padding: 2px 32px; letter-spacing: 0.06em; }
+#ui .bonus-number { font-size: clamp(48px, 15vmin, 120px); background: #fff; border-radius: 24px; min-width: 1.7em; text-align: center; }
+#ui .bonus-number.pop { animation: trophy-pop 0.3s ease-out; }
+#ui .bonus-card, #ui .bonus-item, #ui .bonus-letter { font-size: clamp(56px, 17vmin, 130px); line-height: 1.15; border: none; cursor: pointer; touch-action: manipulation; }
+#ui .bonus-card { font-size: clamp(56px, 20vmin, 150px); background: #fff; border-radius: 26px; padding: 6px 8px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18); }
+#ui .bonus-card:disabled { opacity: 0.4; }
+#ui .bonus-card.right { background: #C8E6C9; animation: trophy-pop 0.5s ease-out; }
+#ui .bonus-pic { font-size: clamp(36px, 12vmin, 110px); line-height: 1.15; }
+#ui .bonus-slots { flex-wrap: nowrap; gap: clamp(4px, 1.4vmin, 14px); }
+#ui .bonus-slot { font-size: clamp(30px, 10vmin, 84px); min-width: 1.15em; text-align: center; background: rgba(255, 255, 255, 0.6); border-radius: 16px; color: #90A4AE; }
+#ui .bonus-slot.full { background: #fff; color: #2E7D32; animation: slot-pop 0.4s ease-out; }
+#ui .bonus-letter { font-size: clamp(42px, 16vmin, 110px); min-width: 1.4em; padding: 4px 10px; background: #fff; border-radius: 20px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18); }
+#ui .bonus-letter:disabled { visibility: hidden; }
+#ui .bonus-item { background: none; padding: 4px; font-size: clamp(50px, 15vmin, 110px); }
+#ui .bonus-item.gone { opacity: 0; animation: bonus-gone 0.5s ease-out; }
+#ui .bonus-wash { width: min(94vw, 112vh, 760px); max-height: 74vh; object-fit: contain; touch-action: none; cursor: pointer; }
+#ui .bonus-hint { animation: gift-wait 0.8s ease-in-out infinite; }
+#ui .wiggle { animation: bonus-wiggle 0.4s ease-out; }
+#ui .btn.bonus-skip { position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); min-width: 64px; min-height: 0; height: 56px; padding: 0 14px; font-size: 26px; background: #78909C; box-shadow: 0 4px 0 #546E7A; opacity: 0.8; }
+#ui .won .bonus-skip { visibility: hidden; }
+@keyframes bonus-gone { from { opacity: 1; transform: scale(1.3); } to { opacity: 0; transform: scale(1); } }
+@keyframes bonus-wiggle { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
 /* Фініш */
 #ui .screen-finish { background: linear-gradient(#7E57C2, #4FC3F7); }
 #ui .finish-got { display: flex; align-items: center; justify-content: center; gap: 8px 20px; flex-wrap: wrap; }

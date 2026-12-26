@@ -206,7 +206,9 @@
     // Нагороду записуємо одразу: гру можуть закрити, поки хаскі біжать назустріч.
     learning.merge(progress, storageGet(PROGRESS_KEY));
     if (root.stats) root.stats.level(chosen.carDef.label);
-    const gift = learning.awardGift(progress, chosen.carDef.id);
+    const driven = chosen.carDef; // на фініші миємо чи гасимо вогонь машиною, якою щойно їхали
+    const plan = root.bonus.plan(ctrl.mission, driven.id, learning.turn(progress));
+    const gift = learning.awardGift(progress, driven.id);
     saveProgress();
     remember(sprites.car(gift.car), root.tracks.next(chosen.trackDef));
     finishTimer = setTimeout(function () {
@@ -215,15 +217,22 @@
       screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
       screens.hideHUD();
-      screens.show('finish', {
-        stars: progress.stars,
-        word: ctrl.mission.word,
-        sticker: gift.sticker,
-        car: chosen.carDef,
-        level: progress.races + 1,
-        track: root.tracks.next(chosen.trackDef)
-      });
+      screens.show('bonus', { plan: plan, car: driven, onDone: function (won) {
+        if (won) { learning.awardStar(progress); saveProgress(); }
+        showFinish(gift);
+      } });
     }, race.DOGS_TIME * 1000);
+  }
+
+  function showFinish(gift) {
+    screens.show('finish', {
+      stars: progress.stars,
+      word: ctrl.mission.word,
+      sticker: gift.sticker,
+      car: chosen.carDef,
+      level: progress.races + 1,
+      track: root.tracks.next(chosen.trackDef)
+    });
   }
 
   function initScreens() {

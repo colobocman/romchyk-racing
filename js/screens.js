@@ -111,6 +111,10 @@
     else if (name === 'track') scr = buildTrack(data || {});
     else if (name === 'album') scr = buildAlbum(data || {});
     else if (name === 'finish') scr = buildFinish(data || {});
+    else if (name === 'bonus') {
+      scr = root.bonus.build(data.plan, data.car, data.onDone);
+      scr.appendChild(buildMuteButton());
+    }
     if (!scr) return;
     current = scr;
     ui.appendChild(scr);
