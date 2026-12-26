@@ -7,10 +7,12 @@
   //   ['curve', n, c]        -> 3n сегментів повороту сили c
   //   ['hill', n, h]         -> 3n сегментів зі зміною висоти h * SEG_LEN
   //   ['curvyhill', n, c, h] -> поворот і пагорб одночасно
+  // special — чим траса дивує в дорозі, bump — що на ній можна збити, gravity — наскільки легше стрибати.
   // Сумарна висота кожної траси зведена до нуля (фініш на рівні старту).
   tracks.TRACKS = [
     {
       id: 'mountains',
+      special: 'rock', bump: 'cone',
       name: 'Гори',
       emoji: '🏔️',
       palette: {
@@ -50,6 +52,7 @@
     },
     {
       id: 'sea',
+      special: 'puddle', bump: 'ball',
       name: 'Море',
       emoji: '🌊',
       palette: {
@@ -84,6 +87,7 @@
     },
     {
       id: 'city',
+      special: 'bridge', bump: 'box',
       name: 'Місто',
       emoji: '🏙️',
       palette: {
@@ -122,6 +126,7 @@
     // posts — однакові стовпчики обабіч: [ключ, через скільки сегментів, відстань, по черзі чи парами].
     {
       id: 'winter',
+      special: 'ice', bump: 'snow',
       name: 'Зима',
       emoji: '⛄',
       world: 'winter',
@@ -161,6 +166,7 @@
     },
     {
       id: 'night',
+      special: 'ring', bump: 'cone',
       name: 'Ніч',
       emoji: '🌙',
       world: 'night',
@@ -198,6 +204,7 @@
     },
     {
       id: 'space',
+      special: 'ring', bump: 'ball', gravity: 1.25,
       name: 'Космос',
       emoji: '🚀',
       world: 'space',

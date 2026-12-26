@@ -154,6 +154,7 @@
       carDef: chosen.carDef,
       opponents: pickOpponents(),
       shortTrack: isTestMode(),
+      power: race.powerOf(chosen.carDef),
       rounds: 2
     });
     ctrl = events.createController(r, progress, ui, Math.random);
@@ -171,7 +172,7 @@
       r.startIntro();
       introOn = true;
       audio.scene('drone', 3);
-      screens.showGoal(learning.goal(ctrl.mission), 'Рівень ' + (progress.races + 1));
+      screens.showGoal(learning.goal(ctrl.mission), 'Рівень ' + (progress.races + 1), race.POWERS[r.power]);
     } else audio.startEngine(chosen.carDef.id);
     audio.playMusic(chosen.trackDef.id);
     ctrl.announce(queue === true);

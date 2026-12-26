@@ -16,6 +16,15 @@
 
   race.MAX_X = 1.15;        // далі узбіччя не пускаємо: там дерева й будинки
   race.BOOST = 1.35;        // турбо за правильну відповідь
+
+  // У кожної машини своя сила: видно її й на картці, і в їзді.
+  race.POWERS = {
+    fast: { icon: '⚡', text: 'Сильне турбо' }, jump: { icon: '🦘', text: 'Високо стрибає' }, magnet: { icon: '🧲', text: 'Притягує зірки' },
+    strong: { icon: '💪', text: 'Нічого не боїться' }, siren: { icon: '🚨', text: 'Їй дають дорогу' }
+  };
+  const CAR_POWER = { race: 'fast', bolid: 'fast', moto: 'jump', buggy: 'jump', cabrio: 'magnet', pickup: 'magnet', jeep: 'strong', fire: 'strong', tractor: 'strong', police: 'siren' };
+  race.powerOf = function (car) { return CAR_POWER[car.id]; };
+
   const RUNOFF = 33;        // 33*3 сегментів після фінішу, щоб дорога не обривалась перед очима
 
   // Розмір декорацій відносно одне одного: квітка не має бути завбільшки з дерево.
@@ -183,9 +192,11 @@
   const JUMP_SEC = 1.25;
   const JUMP_H = 640;
   const RAMP_HALF = 0.36;   // півширина трампліна, частка півширини дороги
-  function jumpHeight(age) {
-    const k = age / JUMP_SEC;
-    return k <= 0 || k >= 1 ? 0 : 4 * JUMP_H * k * (1 - k);
+  const MEGA_SEC = 2.4;     // великий трамплін: летимо над усіма
+  const MEGA_H = 1250;
+  function jumpHeight(age, sec, h) {
+    const k = age / (sec || JUMP_SEC);
+    return k <= 0 || k >= 1 ? 0 : 4 * (h || JUMP_H) * k * (1 - k);
   }
 
   const INTRO_SEC = 3.2;    // проліт дрона
@@ -232,6 +243,8 @@
       escort: null,   // поліцейська машина, що їде попереду
       ramps: [],      // {z, x}: трампліни
       pads: [],       // {z, x}: стрілки-прискорювачі
+      arches: [], patches: [],
+      onPass: null, onSmash: null, onMega: null, onPatch: null,
       lift: 0,        // висота машини над дорогою
       onStar: null,   // (котра в доріжці, чи доріжку зібрано всю)
       intro: null,    // проліт дрона перед стартом
@@ -242,7 +255,7 @@
     // playerZ — це камера; сама машина їде на CAR_DZ попереду неї. Усі зіткнення,
     // ворота, зупинки й фініш рахуємо від машини — там, де дитина її бачить.
     r.carZ = function () { return r.playerZ + road.CAR_DZ; };
-    r.boost = function (sec) { r.boostT = Math.max(r.boostT, sec); };
+    r.boost = function (sec) { r.boostT = Math.max(r.boostT, sec * (r.power === 'fast' ? 1.35 : 1)); };
     // За скільки до stopZ треба почати гальмувати, щоб зупинка вийшла м'якою.
     r.brakeDistance = function () { return r.speed * r.speed / (2 * BRAKE); };
     r.sendEscort = function (z) {
@@ -250,22 +263,45 @@
         charDef: sprites.POLICE_DRIVER, carDef: sprites.POLICE_CAR };
     };
 
-    r.addRamp = function (segIdx, x) {
-      const seg = r.segments[segIdx];
-      seg.sprites.push({ type: 'ramp', offset: x });
-      r.ramps.push({ z: segIdx * road.SEG_LEN, x: x });
+    r.power = opts.power || null;
+    // У космосі легше підлетіти, а стрибучі машини летять вище всюди.
+    const spring = (trackDef.gravity || 1) * (r.power === 'jump' ? 1.25 : 1);
+    r.addRamp = function (segIdx, x, mega) {
+      r.segments[segIdx].sprites.push({ type: 'ramp', offset: x, mega: !!mega });
+      r.ramps.push({ z: segIdx * road.SEG_LEN, x: x, mega: !!mega, sec: mega ? MEGA_SEC : JUMP_SEC * spring, h: mega ? MEGA_H : JUMP_H * spring });
+    };
+    // Як високо летітиме машина за d сегментів після трампліна: там і висять зірки.
+    r.arc = function (d, mega) {
+      return jumpHeight(d / (mega ? 26 : 20), mega ? MEGA_SEC : JUMP_SEC * spring, mega ? MEGA_H : JUMP_H * spring) * 0.85;
+    };
+    // Тунель чи світляні арки: count штук через step сегментів, проїхати можна будь-де.
+    r.addArches = function (segIdx, style, count, step) {
+      for (let i = Math.max(0, segIdx - 5); i <= segIdx + count * step; i++) { // дерева не мають стирчати зі стін
+        r.segments[i].sprites = r.segments[i].sprites.filter(function (s) { return !(Math.abs(s.offset) > 1); });
+      }
+      for (let i = 0; i < count; i++) {
+        r.segments[segIdx + i * step].sprites.push({ type: 'arch', style: style, offset: 0, n: i });
+        r.arches.push({ z: (segIdx + i * step) * road.SEG_LEN, n: i, style: style });
+      }
+    };
+    // Калюжа чи лід: не заважають, лише веселять.
+    r.addPatch = function (segIdx, x, style) {
+      r.segments[segIdx].sprites.push({ type: 'patch', style: style, offset: x });
+      r.patches.push({ z: segIdx * road.SEG_LEN, x: x, style: style });
     };
 
     r.addPad = function (segIdx, x) {
       r.segments[segIdx].sprites.push({ type: 'pad', offset: x });
       r.pads.push({ z: segIdx * road.SEG_LEN, x: x });
     };
-    r.addCone = function (segIdx, x) { r.segments[segIdx].sprites.push({ key: '🚧', offset: x, scale: 1 }); };
+    r.addCone = function (segIdx, x) { r.segments[segIdx].sprites.push({ key: '🚧', kind: trackDef.bump || 'cone', offset: x, scale: 1 }); };
 
     const world = worlds.create(trackDef, r); // свій світ траси або null
     r.world = world;
 
-    let air = null;       // скільки секунд уже летимо
+    let air = null;       // політ: {t, sec, h}
+    let draft = 0;        // скільки секунд їдемо у сліді за суперником
+    let wobble = 0;       // 1..0: машину крутить на льоду чи в калюжі
     let landT = 1;        // скільки минуло від приземлення
     let peek = 0;         // 0..1: на зупинці камера наїжджає вперед, щоб машина не затуляла сцену
     let surge = 0;        // 0..1: турбо — світ «налітає» на камеру
@@ -390,24 +426,65 @@
 
     // Чи заїхав хтось цього кадру на трамплін.
     function rampHit(from, to, x) {
-      return r.ramps.some(function (p) { return p.z >= from && p.z < to && Math.abs(x - p.x) < RAMP_HALF + 0.14; });
+      return r.ramps.filter(function (p) { return p.z >= from && p.z < to && Math.abs(x - p.x) < RAMP_HALF * (p.mega ? 1.5 : 1) + 0.14; })[0];
     }
 
     function updateJump(dt, from) {
       landT += dt;
+      const ramp = air === null && r.state === 'running' && rampHit(from, r.carZ(), r.playerX);
       if (air !== null) {
-        air += dt;
-        if (air >= JUMP_SEC) {
+        air.t += dt;
+        if (air.t >= air.sec) {
           air = null;
           landT = 0;
           sparkle(14, '#D7CCC8');
           if (audio.sfx) audio.sfx('land');
         }
-      } else if (r.state === 'running' && rampHit(from, r.carZ(), r.playerX)) {
-        air = 0;
+      } else if (ramp) {
+        air = { t: 0, sec: ramp.sec, h: ramp.h };
         if (audio.sfx) audio.sfx('jump');
+        if (ramp.mega) {
+          r.boost(MEGA_SEC);
+          if (r.onMega) r.onMega();
+        }
       }
-      r.lift = air === null ? 0 : jumpHeight(air);
+      r.lift = air === null ? 0 : jumpHeight(air.t, air.sec, air.h);
+    }
+
+    function takeSpecials(from) {
+      const to = r.carZ();
+      r.arches.forEach(function (a) {
+        if (a.z < from || a.z >= to) return;
+        if (a.style !== 'ring') { if (a.n === 0 && audio.sfx) audio.sfx('tunnel'); return; }
+        if (a.n === 0) r.boost(1.4);
+        sparkle(6, '#80DEEA');
+        if (audio.star) audio.star(a.n + 1); // кожна арка дзвенить нотою вище
+      });
+      r.patches.forEach(function (p) {
+        if (p.z < from || p.z >= to || r.lift > 60 || Math.abs(r.playerX - p.x) > 0.45) return;
+        wobble = 1;
+        sparkle(16, p.style === 'ice' ? '#FFFFFF' : '#81D4FA');
+        if (p.style === 'ice') r.boost(0.8);
+        if (audio.sfx) audio.sfx(p.style === 'ice' ? 'ice' : 'splash');
+        if (r.onPatch) r.onPatch(p.style);
+      });
+    }
+
+    // Їдемо слідом за суперником — вітру немає, машина розганяється сама й обганяє.
+    function chase(dt) {
+      const z = r.carZ();
+      const behind = r.boostT <= 0 && r.speedCap === 1 && r.opponents.some(function (o) { return o.z - z > 300 && o.z - z < 2000 && Math.abs(o.lane - r.playerX) < 0.28; });
+      draft = behind ? draft + dt : Math.max(0, draft - dt);
+      if (draft > 0.7) {
+        draft = 0;
+        r.boost(1.2);
+        if (audio.sfx) audio.sfx('pad');
+      }
+      r.opponents.forEach(function (o) {
+        const dz = o.z - z;
+        if (dz > 200) o.front = true;
+        else if (dz < -200 && o.front) { o.front = false; if (r.onPass) r.onPass(o); }
+      });
     }
 
     function takePads(from) {
@@ -425,7 +502,7 @@
         for (let k = 0; k < list.length; k++) {
           const s = list[k];
           if (s.type !== 'star' || s.got || (i + 0.5) * road.SEG_LEN > r.carZ() + road.SEG_LEN) continue;
-          const reach = s.h ? 0.5 : 0.34; // у польоті кермувати важко, тож зірки там ближчі
+          const reach = r.power === 'magnet' ? 1.1 : s.h ? 0.5 : 0.34; // у польоті кермувати важко, тож зірки там ближчі
           if (Math.abs(r.playerX - s.offset) > reach || (s.h ? r.lift < 200 : r.lift > 260)) continue;
           s.got = true;
           s.line.got++;
@@ -496,14 +573,16 @@
         else if (r.state !== 'paused') {
           // Суперники то виїжджають уперед, то відстають — є кого обганяти.
           // Перед фінішем пропускають дитину вперед: перемога завжди її.
-          const want = left < 0.1 * r.length ? -6000 : -900 + 800 * i + 1600 * Math.sin(t * 0.22 + 1 + i * 0.5);
+          // Найвпертіший змагається мало не до самої лінії.
+          const want = left < (i === 0 ? 0.045 : 0.1) * r.length ? -6000 : -900 + 800 * i + 1600 * Math.sin(t * 0.22 + 1 + i * 0.5);
           const goal = race.rubberBand(carZ + want, o.z, 0.92 * race.MAX_SPEED);
           o.speed += utils.clamp(goal - o.speed, -2 * ACCEL * dt, 2 * ACCEL * dt);
           o.z += o.speed * dt;
 
           const dz = o.z - carZ;
           let goalLane = o.home;
-          if (r.speedCap < 1 && dz > 0) goalLane = o.home < 0 ? -0.85 : 0.85; // звільняємо ворота
+          if (r.power === 'siren' && r.boostT > 0 && dz > -400) goalLane = o.lane < 0 ? -0.9 : 0.9; // сирена: розступаються
+          else if (r.speedCap < 1 && dz > 0) goalLane = o.home < 0 ? -0.85 : 0.85; // звільняємо ворота
           else if (Math.abs(dz) < 700 && Math.abs(goalLane - r.playerX) < 0.5) goalLane = r.playerX > 0 ? -0.55 : 0.55;
           const step = utils.clamp(goalLane - o.lane, -0.7 * dt, 0.7 * dt);
           o.lane += step;
@@ -536,7 +615,7 @@
       surge += utils.clamp((r.boostT > 0 ? 1 : 0) - surge, -1.6 * dt, 4 * dt);
       if (r.state === 'running') {
         const boosting = r.boostT > 0;
-        const max = race.MAX_SPEED * (boosting ? race.BOOST : r.speedCap);
+        const max = race.MAX_SPEED * (boosting ? race.BOOST * (r.power === 'fast' ? 1.08 : 1) : r.speedCap);
         if (r.speed < max) r.speed = Math.min(max, r.speed + ACCEL * (boosting ? 3 : 1) * dt);
         else r.speed = Math.max(max, r.speed - ACCEL * dt);
       } else if (r.stopZ !== null) {
@@ -578,7 +657,8 @@
       if (r.stopZ !== null) r.playerZ = Math.min(r.playerZ, Math.max(r.stopZ - road.CAR_DZ, r.playerZ - r.speed * dt));
 
       updateJump(dt, fromZ);
-      if (r.state === 'running') { takeStars(fromZ); takePads(fromZ); }
+      if (r.state === 'running') { takeStars(fromZ); takePads(fromZ); takeSpecials(fromZ); chase(dt); }
+      wobble = Math.max(0, wobble - dt * 1.1);
 
       const cur = road.findSegment(r.segments, r.carZ());
       for (let i = 0; i < cur.sprites.length; i++) {
@@ -587,9 +667,11 @@
           sp.hit = true;
           sp.hitAt = t; // конус смішно відлітає вгору
           sp.dir = r.playerX < sp.offset ? 1 : -1;
-          r.speed *= 0.6;
-          r.playerX = utils.clamp(r.playerX + (r.playerX < sp.offset ? -0.3 : 0.3), -race.MAX_X, race.MAX_X);
-          if (audio.sfx) audio.sfx('crash');
+          if (r.power === 'strong') { if (r.onSmash) r.onSmash(); } // цим машинам перешкоди байдужі
+          else r.speed *= (sp.kind || 'cone') === 'cone' ? 0.6 : 0.8;
+          sparkle(8, { snow: '#FFFFFF', box: '#D7A86E', ball: '#FFEB3B' }[sp.kind] || '#FFAB40');
+          if (r.power !== 'strong') r.playerX = utils.clamp(r.playerX + (r.playerX < sp.offset ? -0.3 : 0.3), -race.MAX_X, race.MAX_X);
+          if (audio.sfx) audio.sfx(sp.kind === 'ball' ? 'jump' : 'crash');
         }
       }
 
@@ -784,8 +866,10 @@
         const fade = utils.clamp((near - 350) / 350, 0, 1);
         if (fade <= 0) return;
         const size = s.w * 0.06;
+        // Магніт: зірка сама пливе до машини.
+        const pull = r.power === 'magnet' ? utils.clamp((3200 - near) / 2000, 0, 1) : 0;
         ctx.globalAlpha = fade;
-        sprites.drawStar(ctx, x, s.y - s.scale * H / 2 * (sp.h * 0.92 + 40) - size * 1.3, size, t + seg.index * 0.12);
+        sprites.drawStar(ctx, s.x + s.w * utils.lerp(sp.offset, r.playerX, pull * (Math.abs(sp.offset - r.playerX) < 1.1 ? 1 : 0)), s.y - s.scale * H / 2 * (sp.h * 0.92 + 40) - size * 1.3, size, t + seg.index * 0.12);
         ctx.globalAlpha = 1;
         return;
       }
@@ -795,9 +879,21 @@
         const at = nearOf(seg, W, H);
         const a = at(0);
         const b = at(-420);
+        const rh = RAMP_HALF * (sp.mega ? 1.5 : 1);
         ctx.globalAlpha = fade;
-        sprites.drawRamp(ctx, { x: a.x + a.half * sp.offset, y: a.y, half: a.half * RAMP_HALF },
-          { x: b.x + b.half * sp.offset, y: b.y, half: b.half * RAMP_HALF }, b.half * 0.24, t);
+        sprites.drawRamp(ctx, { x: a.x + a.half * sp.offset, y: a.y, half: a.half * rh },
+          { x: b.x + b.half * sp.offset, y: b.y, half: b.half * rh }, b.half * (sp.mega ? 0.34 : 0.24), t, sp.mega);
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (sp.type === 'arch') {
+        sprites.drawArch(ctx, sp.style, s.x, s.y, s.w, s.scale * H / 2, sp.n, t);
+        return;
+      }
+      if (sp.type === 'patch') {
+        const at = nearOf(seg, W, H), a = at(0), b = at(-520);
+        ctx.globalAlpha = utils.clamp((near - 300) / 300, 0, 1);
+        sprites.drawPatch(ctx, sp.style, (a.x + a.half * sp.offset + b.x + b.half * sp.offset) / 2, (a.y + b.y) / 2, (a.half + b.half) / 2 * 0.42, Math.max(2, (a.y - b.y) / 2));
         ctx.globalAlpha = 1;
         return;
       }
@@ -841,13 +937,13 @@
       if (sp.key === '🚧') {
         if (r.stopScene) return;
         const cw = s.w * 0.2;
-        if (!sp.hit) { sprites.drawCone(ctx, x, s.y, cw); return; }
+        if (!sp.hit) { sprites.drawBump(ctx, sp.kind, x, s.y, cw); return; }
         const k = (t - sp.hitAt) / 0.8; // політ збитого конуса
         if (k > 1) return;
         ctx.save();
         ctx.translate(x + sp.dir * cw * 4 * k, s.y - cw * 6 * k * (1.2 - k));
         ctx.rotate(sp.dir * k * 9);
-        sprites.drawCone(ctx, 0, cw / 2, cw);
+        sprites.drawBump(ctx, sp.kind, 0, cw / 2, cw);
         ctx.restore();
         return;
       }
@@ -898,7 +994,7 @@
       const squash = landT < 0.35 ? Math.sin(landT / 0.35 * Math.PI) * w * 0.05 : 0; // присіла після стрибка
       const bounce = squash + (r.speed > 0 ? Math.sin(t * 22) * H * 0.0015 * (Math.abs(r.playerX) > 1 ? 4 : 1) : 0);
       sprites.drawCar(ctx, W / 2, y + bounce, w, r.carDef, {
-        driver: r.playerChar, steer: steer, brake: r.state === 'paused', boost: r.boostT > 0, night: trackDef.headlights, t: t, lift: r.lift * unit
+        driver: r.playerChar, steer: steer, view: Math.sin((1 - wobble) * 14) * 0.9 * wobble, brake: r.state === 'paused', boost: r.boostT > 0, night: trackDef.headlights, t: t, lift: r.lift * unit
       });
       const seat = sprites.seat(r.carDef);
       r.dogs.forEach(function (d) { // хаскі стрибає з дороги на своє місце

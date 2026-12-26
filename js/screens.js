@@ -177,7 +177,7 @@
 
   // Велика картка перед стартом: що складаємо чи рахуємо в цій гонці.
   let goalEl = null;
-  screens.showGoal = function (goal, level) {
+  screens.showGoal = function (goal, level, power) {
     screens.hideGoal();
     goalEl = el('div', 'hud-goal');
     goalEl.appendChild(el('div', 'hud-goal-title', level + ' · ' + goal.title));
@@ -185,6 +185,7 @@
     if (goal.pic) row.appendChild(el('span', 'hud-goal-pic', goal.pic));
     row.appendChild(el('span', 'hud-goal-text', goal.text));
     goalEl.appendChild(row);
+    if (power) goalEl.appendChild(el('div', 'hud-goal-power', power.icon + ' ' + power.text));
     ui.appendChild(goalEl);
   };
   screens.hideGoal = function () {
@@ -447,6 +448,7 @@
         }
         card.appendChild(cv);
         card.appendChild(el('div', 'card-label', locked(car) ? '🎁' : car.label));
+        card.appendChild(el('div', 'card-power', root.race.POWERS[root.race.powerOf(car)].icon));
         if (locked(car)) card.setAttribute('aria-label', 'Цю машину ще треба виграти');
       },
       function (car) { return car.say || car.label; },
@@ -526,7 +528,9 @@
       const cv = document.createElement('canvas');
       cv.width = 520; cv.height = 400;
       box.appendChild(cv);
+      const power = root.race.POWERS[root.race.powerOf(car)];
       box.appendChild(el('div', 'gift-name', car.label));
+      box.appendChild(el('div', 'gift-power', power.icon + ' ' + power.text));
       const ctx = cv.getContext('2d');
       let start = null;
       const big = car.shape === 'moto'; // мотоцикл вузький, тож малюємо його більшим

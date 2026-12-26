@@ -210,6 +210,17 @@
     } else if (name === 'turbo') {
       noiseBurst(0.7, 0.12);
       tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });
+    } else if (name === 'pass') {     // обігнали: короткий свист повз
+      noiseBurst(0.3, 0.07);
+      tone({ from: 700, to: 1050, dur: 0.16, type: 'triangle', vol: 0.1 });
+    } else if (name === 'tunnel') {   // гул із луною
+      [0, 0.25, 0.5, 0.75].forEach(function (d, i) { noiseBurst(0.3, 0.1 - i * 0.02, d); });
+      tone({ from: 110, to: 80, dur: 1.1, type: 'triangle', vol: 0.12 });
+    } else if (name === 'splash') {
+      noiseBurst(0.4, 0.2);
+      [900, 1300, 1000].forEach(function (f, i) { tone({ from: f, to: f * 0.6, dur: 0.12, vol: 0.08, at: 0.05 + i * 0.09 }); });
+    } else if (name === 'ice') {
+      [1568, 1976, 2349, 1976].forEach(function (f, i) { tone({ from: f, dur: 0.16, type: 'triangle', vol: 0.07, at: i * 0.08 }); });
     } else if (name === 'pad') {      // стрілка-прискорювач
       noiseBurst(0.35, 0.08);
       tone({ from: 260, to: 900, dur: 0.28, type: 'triangle', vol: 0.14 });

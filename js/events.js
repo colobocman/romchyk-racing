@@ -98,6 +98,7 @@
       ctrl.charge--;
       if (r.boost) r.boost(2.4);
       audio.sfx('turbo');
+      if (r.power === 'siren' && audio.scene) audio.scene('siren', 2.4);
       audio.speak('Турбо!');
       if (ui.updateHUD) ui.updateHUD({ stars: progress.stars, turbo: ctrl.charge });
       return true;
@@ -122,7 +123,19 @@
     });
 
     // Доріжки зірок і трампліни між подіями.
-    if (r.addRamp) toys.place(r, ctrl.events, rng);
+    if (r.addRamp) toys.place(r, ctrl.events, rng, learning.turn(progress));
+    // Обгін — зірочка; вголос хвалимо нечасто й не тоді, коли треба читати таблички.
+    let clock = 0, cheered = -20;
+    function cheer(text) {
+      if (clock - cheered < 14 || r.speedCap < 1 || (audio.isSpeaking && audio.isSpeaking())) return;
+      cheered = clock;
+      audio.speak(text);
+    }
+    function bonus() { learning.awardStar(progress); ui.updateHUD({ stars: progress.stars }); }
+    r.onPass = function () { bonus(); audio.sfx('pass'); cheer('Обігнали!'); };
+    r.onSmash = bonus;
+    r.onMega = function () { cheer('Стрибок!'); };
+    r.onPatch = function (style) { if (style === 'puddle') cheer('Ой, калюжа!'); };
     r.onStar = function (n, full) {
       learning.awardStar(progress);
       ui.updateHUD({ stars: progress.stars });
@@ -355,6 +368,7 @@
         if (r.stopScene.t >= ev.askAt) showStopTask(ev);
         return;
       }
+      clock += dt || 0;
       if (barIn > 0 && (barIn -= dt || 0) <= 0) showBar();
       const ahead = 100 * road.SEG_LEN;
       // Рахуємо від самої машини (carZ), а не від камери, що їде позаду неї.

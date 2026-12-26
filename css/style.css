@@ -83,6 +83,10 @@ html, body {
 }
 #ui .menu-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 #ui .menu-next { font-size: 26px; font-weight: bold; color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
+#ui .cards-10 .card { position: relative; }
+#ui .card-power { position: absolute; top: 4px; left: 7px; font-size: clamp(16px, 3.4vmin, 26px); line-height: 1.1; }
+#ui .hud-goal-power { font-size: clamp(16px, 4vmin, 28px); color: #37474F; white-space: nowrap; }
+#ui .gift-power { font-size: 18px; color: #fff; }
 #ui .card-emoji { font-size: 64px; line-height: 1; }
 /* HUD */
 /* відступи — щоб кнопки й смужка не ховалися під вирізом камери */

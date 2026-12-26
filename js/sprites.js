@@ -616,7 +616,7 @@
   };
 
   // Трамплін: near і far — ближній край на дорозі й дальній, піднятий на h; {x, y, half}.
-  sprites.drawRamp = function (ctx, near, far, h, t) {
+  sprites.drawRamp = function (ctx, near, far, h, t, mega) {
     function quad(a, b, c, d, color) {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); ctx.fill();
@@ -628,15 +628,93 @@
     quad([far.x - far.half, far.y], at(0, -1), at(1, -1), at(1, -1), '#0D47A1');
     quad([far.x + far.half, far.y], at(0, 1), at(1, 1), at(1, 1), '#0D47A1');
     const n = 6;
-    for (let i = 0; i < n; i++) quad(at(i / n, -1), at(i / n, 1), at((i + 1) / n, 1), at((i + 1) / n, -1), i % 2 ? '#1E88E5' : '#29B6F6');
+    for (let i = 0; i < n; i++) quad(at(i / n, -1), at(i / n, 1), at((i + 1) / n, 1), at((i + 1) / n, -1), mega ? ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5', '#8E24AA'][i] : i % 2 ? '#1E88E5' : '#29B6F6');
     const run = Math.floor(t * 6) % 3; // стрілки біжать угору
     for (let i = 0; i < 3; i++) {
       const a = 0.1 + i * 0.29;
-      const c = i === run ? '#FFFFFF' : '#FFEB3B';
+      const c = i === run || mega ? '#FFFFFF' : '#FFEB3B';
       quad(at(a, -0.5), at(a + 0.2, 0), at(a + 0.32, 0), at(a + 0.12, -0.5), c);
       quad(at(a, 0.5), at(a + 0.2, 0), at(a + 0.32, 0), at(a + 0.12, 0.5), c);
     }
     quad(at(1, -1), at(1, 1), at(0.94, 1), at(0.94, -1), '#FF7043');
+  };
+
+  // Тунель (скеля чи міст) і світляні арки. half — півширина дороги, unit — пікселів на одиницю висоти, n — котра арка.
+  const TUNNEL = { rock: ['#A1887F', '#6D5C52', '#62534A'], bridge: ['#B0BEC5', '#607D8B', '#566F7B'] };
+  const RING = ['#4DF0FF', '#FF6FD8', '#FFF176', '#B2FF59', '#FFAB40'];
+  sprites.drawArch = function (ctx, style, x, y, half, unit, n, t) {
+    const w = half * 1.34, wall = y - unit * 900, top = unit * 1300; // стіна пряма до wall, вище — півколо
+    function opening() {
+      ctx.moveTo(x - w, y); ctx.lineTo(x - w, wall);
+      ctx.ellipse(x, wall, w, top, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(x + w, y);
+    }
+    if (style === 'ring') {
+      const c = RING[n % RING.length];
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = c;
+      ctx.globalAlpha = 0.3; ctx.lineWidth = Math.max(3, half * 0.14);
+      ctx.beginPath(); opening(); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1.5, half * 0.05);
+      ctx.beginPath(); opening(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    const c = TUNNEL[style] || TUNNEL.rock;
+    ctx.fillStyle = n ? c[1 + n % 2] : c[0];
+    ctx.beginPath();
+    if (n) ctx.rect(x - w * 1.9, y - unit * 3000, w * 3.8, unit * 3000);
+    else if (style === 'bridge') ctx.rect(x - w * 3, y - unit * 2900, w * 6, unit * 2900);
+    else { // гора, крізь яку веде дорога
+      ctx.moveTo(x - w * 3.4, y); ctx.lineTo(x - w * 1.7, y - unit * 2900); ctx.lineTo(x - w * 0.5, y - unit * 4300);
+      ctx.lineTo(x + w * 0.8, y - unit * 3400); ctx.lineTo(x + w * 1.8, y - unit * 2700); ctx.lineTo(x + w * 3.2, y); ctx.closePath();
+    }
+    opening(); ctx.closePath();
+    ctx.fill('evenodd');
+    if (!n) { // світлий обідок на в'їзді
+      ctx.strokeStyle = '#FFF8E1'; ctx.lineWidth = Math.max(1.5, half * 0.06);
+      ctx.beginPath(); opening(); ctx.stroke();
+      return;
+    }
+    ctx.fillStyle = '#FFE082'; // ліхтар угорі
+    ctx.beginPath(); ctx.ellipse(x, wall - top * 0.93, w * 0.12, Math.max(1, unit * 45), 0, 0, Math.PI * 2); ctx.fill();
+  };
+
+  // Калюжа чи крига на дорозі.
+  sprites.drawPatch = function (ctx, style, x, y, rx, ry) {
+    const ice = style === 'ice';
+    ctx.fillStyle = ice ? '#E1F5FE' : '#29B6F6';
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ice ? '#B3E5FC' : '#81D4FA';
+    ctx.beginPath(); ctx.ellipse(x - rx * 0.1, y - ry * 0.05, rx * 0.72, ry * 0.66, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.ellipse(x - rx * 0.35, y - ry * 0.25, rx * 0.2, ry * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+  };
+
+  // Перешкода, яку весело збити: на кожній трасі своя.
+  sprites.drawBump = function (ctx, kind, cx, bottomY, w) {
+    if (!kind || kind === 'cone') { sprites.drawCone(ctx, cx, bottomY, w); return; }
+    function dot(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    if (kind === 'ball') {
+      const r = w * 0.5, y = bottomY - r;
+      ['#E53935', '#FFFFFF', '#1E88E5', '#FFFFFF', '#FDD835', '#FFFFFF'].forEach(function (c, i) {
+        ctx.fillStyle = c;
+        ctx.beginPath(); ctx.moveTo(cx, y); ctx.arc(cx, y, r, i * Math.PI / 3, (i + 1) * Math.PI / 3 + 0.02); ctx.fill();
+      });
+      dot(cx, y, r * 0.2, '#FFFFFF');
+    } else if (kind === 'snow') {
+      dot(cx, bottomY - w * 0.34, w * 0.36, '#FFFFFF');
+      dot(cx, bottomY - w * 0.84, w * 0.25, '#FFFFFF');
+      dot(cx - w * 0.09, bottomY - w * 0.9, w * 0.035, '#263238'); dot(cx + w * 0.09, bottomY - w * 0.9, w * 0.035, '#263238');
+      ctx.fillStyle = '#FB8C00';
+      ctx.beginPath(); ctx.moveTo(cx, bottomY - w * 0.86); ctx.lineTo(cx + w * 0.2, bottomY - w * 0.8); ctx.lineTo(cx, bottomY - w * 0.76); ctx.fill();
+      ctx.fillStyle = '#E53935'; ctx.fillRect(cx - w * 0.2, bottomY - w * 1.24, w * 0.4, w * 0.2);
+    } else { // box
+      ctx.fillStyle = '#C68B4E'; ctx.fillRect(cx - w * 0.45, bottomY - w * 0.8, w * 0.9, w * 0.8);
+      ctx.fillStyle = '#E0B07A'; ctx.fillRect(cx - w * 0.45, bottomY - w * 0.8, w * 0.9, w * 0.16);
+      ctx.fillStyle = '#FFF3E0'; ctx.fillRect(cx - w * 0.09, bottomY - w * 0.8, w * 0.18, w * 0.8);
+    }
   };
 
   // --- Дорожні предмети ----------------------------------------------------
