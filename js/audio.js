@@ -207,6 +207,9 @@
       tone({ from: 1047, dur: 0.8, type: 'triangle', vol: 0.2, at: 0.6 });
       tone({ from: 784, dur: 0.25, type: 'triangle', vol: 0.12, at: 1.45 });
       tone({ from: 1047, dur: 0.5, type: 'triangle', vol: 0.16, at: 1.55 });
+    } else if (name === 'cheer') {    // оплески й сурми
+      for (let i = 0; i < 46; i++) noiseBurst(0.05, 0.05 + Math.random() * 0.06, Math.random() * 2.8);
+      [523, 523, 523, 784].forEach(function (f, i) { tone({ from: f, dur: i === 3 ? 0.6 : 0.14, type: 'sawtooth', vol: 0.05, at: 1.9 + i * 0.18 }); });
     } else if (name === 'turbo') {
       noiseBurst(0.7, 0.12);
       tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });

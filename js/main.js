@@ -200,6 +200,7 @@
     audio.stopEngine();
     audio.playMusic(null);
     audio.sfx('win');
+    audio.sfx('cheer');
     audio.speak('Фініш! Перемога!');
     screens.hidePrompt();
     r.confetti();

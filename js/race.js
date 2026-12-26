@@ -205,6 +205,19 @@
   const DOG_RUN = 2;
   const DOG_HOP = 0.55;
 
+  // Глядачі й звірята обабіч фінішу: махають прапорцями, поки машина котиться до них.
+  const FANS = ['🐻', '🐰', '🐼', '🦊', '🐸', '🐯', '🐮', '🐷', '🐨', '🦁', '🐵', '🐱'];
+  function placeCrowd(segments, laps) {
+    for (let i = Math.max(0, laps - 10); i < Math.min(segments.length, laps + 60); i++) {
+      const seg = segments[i], n = i - laps + 10;
+      seg.sprites = seg.sprites.filter(function (s) { return !(Math.abs(s.offset) > 1 && Math.abs(s.offset) < 2.6); });
+      if (n % 2) continue;
+      [-1, 1].forEach(function (side, k) {
+        seg.sprites.push({ type: 'fan', key: FANS[(n / 2 * 5 + k * 7) % FANS.length], n: n + k, offset: side * (n % 4 ? 1.62 : 1.3) });
+      });
+    }
+  }
+
   race.create = function (opts) {
     const canvas = opts.canvas;
     const ctx = (canvas && canvas.getContext) ? canvas.getContext('2d') : null;
@@ -227,6 +240,7 @@
     decorate(built.segments, trackDef, opts.rng || Math.random);
     placePosts(built.segments, trackDef.posts);
     built.segments[laps].sprites.push({ type: 'finish', offset: 0 });
+    placeCrowd(built.segments, laps);
 
     const lanes = [-0.5, 0, 0.5];
     const r = {
@@ -512,6 +526,16 @@
       }
     }
 
+    // Радість на фініші: машина виляє й підскакує, конфеті летить тричі. Далі застрибують хаскі.
+    const PARTY = 2.1;
+    let party = null;
+    function celebrate(dt) {
+      if (party === null) return;
+      const was = party;
+      party += dt;
+      [0.8, 1.6].forEach(function (at) { if (was < at && party >= at) r.confetti(); });
+    }
+
     // Після фінішу хаскі біжать назустріч і застрибують у машину.
     function releaseDogs() {
       r.dogs = sprites.HUSKIES.map(function (dog, i) {
@@ -678,12 +702,14 @@
       if (r.state === 'running' && r.carZ() >= r.length) {
         r.state = 'finished';
         releaseDogs();
+        party = 0;
         if (r.onFinish) r.onFinish();
       }
 
       updateOpponents(dt);
       updateEscort(dt);
       updateDogs(dt);
+      celebrate(dt);
       if (world) world.update(dt, r.carZ());
 
       const alive = [];
@@ -886,6 +912,11 @@
         ctx.globalAlpha = 1;
         return;
       }
+      if (sp.type === 'fan') {
+        if (near < 350 || x < -s.w * 0.2 || x > W + s.w * 0.2) return;
+        sprites.drawFan(ctx, sp.key, x, s.y, s.w * 0.26, sp.n, t);
+        return;
+      }
       if (sp.type === 'arch') {
         sprites.drawArch(ctx, sp.style, s.x, s.y, s.w, s.scale * H / 2, sp.n, t);
         return;
@@ -993,8 +1024,11 @@
       const y = ground + utils.easeInOut(peek) * Math.max(0, SCENE_LINE * H - (ground - sprites.carTop(r.carDef) * w));
       const squash = landT < 0.35 ? Math.sin(landT / 0.35 * Math.PI) * w * 0.05 : 0; // присіла після стрибка
       const bounce = squash + (r.speed > 0 ? Math.sin(t * 22) * H * 0.0015 * (Math.abs(r.playerX) > 1 ? 4 : 1) : 0);
+      const joy = party === null ? 0 : utils.clamp(1 - party / PARTY, 0, 1);
+      const twist = joy && Math.sin(party * 6) * 0.95 * Math.min(1, joy * 3);
+      const skip = joy && Math.abs(Math.sin(party * 6)) * w * 0.16 * joy;
       sprites.drawCar(ctx, W / 2, y + bounce, w, r.carDef, {
-        driver: r.playerChar, steer: steer, view: Math.sin((1 - wobble) * 14) * 0.9 * wobble, brake: r.state === 'paused', boost: r.boostT > 0, night: trackDef.headlights, t: t, lift: r.lift * unit
+        driver: r.playerChar, steer: steer, view: Math.sin((1 - wobble) * 14) * 0.9 * wobble + twist, brake: r.state === 'paused', boost: r.boostT > 0, night: trackDef.headlights, t: t, lift: r.lift * unit + skip
       });
       const seat = sprites.seat(r.carDef);
       r.dogs.forEach(function (d) { // хаскі стрибає з дороги на своє місце

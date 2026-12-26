@@ -790,6 +790,29 @@
     band(0.68, 0.82, '#FFFFFF');
   };
 
+  // Глядач на фініші: підстрибує й махає прапорцем.
+  const SHIRTS = ['#E53935', '#1E88E5', '#FDD835', '#43A047', '#8E24AA', '#FB8C00'];
+  sprites.drawFan = function (ctx, face, x, y, w, n, t) {
+    const color = SHIRTS[n % SHIRTS.length];
+    const hop = Math.abs(Math.sin(t * 5 + n * 1.7)) * w * 0.32;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(x, y, w * 0.32, w * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    const top = y - hop - w * 0.5, wave = Math.sin(t * 8 + n) * 0.35, side = n % 2 ? 1 : -1;
+    ctx.fillStyle = color;
+    roundedRect(ctx, x - w * 0.24, top, w * 0.48, w * 0.5, w * 0.14);
+    ctx.fill();
+    if (w > 14) { // здалеку прапорця не видно
+      ctx.save();
+      ctx.translate(x + side * w * 0.24, top + w * 0.16);
+      ctx.rotate(side * 0.35 + wave);
+      ctx.fillStyle = '#ECEFF1'; ctx.fillRect(-w * 0.025, -w * 0.85, w * 0.05, w * 0.85);
+      ctx.fillStyle = SHIRTS[(n + 2) % SHIRTS.length];
+      ctx.beginPath(); ctx.moveTo(0, -w * 0.85); ctx.lineTo(side * w * 0.42, -w * 0.7); ctx.lineTo(0, -w * 0.52); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    sprites.drawSprite(ctx, sprites.emoji(face, w > 110 ? 256 : 128), x, top + w * 0.12, w * 0.62);
+  };
+
   // Фінішна арка на всю ширину дороги. half — півширина дороги в пікселях.
   sprites.drawFinish = function (ctx, x, groundY, half, height) {
     const post = Math.max(3, half * 0.07);
@@ -816,6 +839,18 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('ФІНІШ', x, top + bh * 0.53);
+    // Гірлянда кульок угорі й кетяги на стовпах.
+    const br = half * 0.075;
+    function balloon(bx, by, i) {
+      ctx.fillStyle = SHIRTS[((i % 6) + 6) % 6];
+      ctx.beginPath(); ctx.ellipse(bx, by, br, br * 1.18, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(bx - br * 0.32, by - br * 0.42, br * 0.24, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = -8; i <= 8; i++) balloon(x + half * 1.08 * i / 8, top - br * (0.5 + 1.3 * (1 - i * i / 64)), i + 8);
+    [-1, 1].forEach(function (s) {
+      for (let i = 0; i < 5; i++) balloon(x + s * half * (1.05 + (i % 2 ? 0.07 : -0.05)), top + bh + br * (0.6 + i * 1.3), i + (s > 0 ? 3 : 0));
+    });
     ctx.restore();
   };
 
