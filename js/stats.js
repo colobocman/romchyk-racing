@@ -111,6 +111,8 @@
     if (hidden && Date.now() - hidden > 1800000) { start = Date.now(); change(opened); }
   });
   window.addEventListener('pagehide', flush);
+  // Просимо браузер не стирати прогрес, коли на телефоні бракує місця. Firefox про це питав би вікном, тому його минаємо.
+  try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(function () {}); } catch (e) { /* не вміє — граємо так */ }
 
   function inMenu() {
     if (HUB) return !document.querySelector('.over:not([hidden]), #go');
