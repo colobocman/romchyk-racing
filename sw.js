@@ -1,4 +1,4 @@
-const CACHE = 'rg-v24';
+const CACHE = 'rg-v25';
 const FILES = [
   './',
   './index.html',
@@ -30,7 +30,7 @@ self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE)
       .then(function (cache) { return cache.addAll(FILES.map(function (f) {
-        return new Request(f, { cache: 'reload' }); // повз HTTP-кеш, інакше в нову версію потрапляють старі файли
+        return new Request(f, { cache: 'no-cache' }); // питаємо сервер про кожен файл: старе не потрапить, а незмінене не качаємо вдруге
       })); })
       .then(function () { return self.skipWaiting(); })
   );

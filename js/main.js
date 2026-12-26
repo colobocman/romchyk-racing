@@ -313,6 +313,9 @@
     canvas.addEventListener('touchstart', function (e) {
       e.preventDefault();
     }, { passive: false });
+    // iPhone не зважає на user-scalable=no: щипок і довгий дотик вимикаємо самі
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     window.addEventListener('keydown', function (e) { setKey(e, true); });
     window.addEventListener('keyup', function (e) { setKey(e, false); });
   }
@@ -346,8 +349,10 @@
   }
 
   function frame(ts) {
+    requestAnimationFrame(frame); // першим: один збій кадру не зупиняє гру
     const dt = utils.clamp((ts - lastTime) / 1000, 0, 0.05);
     lastTime = ts;
+    if (canvas.style.width !== window.innerWidth + 'px' || canvas.style.height !== window.innerHeight + 'px') resize(); // iPhone після повороту повідомляє розмір із запізненням
     if (r) {
       if (introOn && !r.intro) { // дрон долетів або його пропустили дотиком
         introOn = false;
@@ -365,7 +370,6 @@
     } else {
       drawBackdrop();
     }
-    requestAnimationFrame(frame);
   }
 
   function boot() {
