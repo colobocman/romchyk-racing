@@ -217,7 +217,7 @@
       screens.hideToast();
       r = null; // зупиняємо оновлення завершеної гонки під непрозорим фініш-екраном
       screens.hideHUD();
-      screens.show('bonus', { plan: plan, car: driven, onDone: function (won) {
+      screens.show('bonus', { plan: plan, car: driven, driver: chosen.charDef, track: chosen.trackDef, onDone: function (won) {
         if (won) { learning.awardStar(progress); saveProgress(); }
         showFinish(gift);
       } });

@@ -113,6 +113,11 @@
     else if (name === 'finish') scr = buildFinish(data || {});
     else if (name === 'bonus') {
       scr = root.bonus.build(data.plan, data.car, data.onDone);
+      const cv = el('canvas', 'bonus-scene'); // та сама траса й машина, якою приїхали
+      cv.width = window.innerWidth; cv.height = window.innerHeight;
+      // Коли миємо, машина стоїть великою посередині, тож на дорозі її немає.
+      drawTrackPicture(cv, data.track, { car: data.car, driver: data.driver, hidden: data.plan.kind === 'wash' });
+      scr.insertBefore(cv, scr.firstChild);
       scr.appendChild(buildMuteButton());
     }
     if (!scr) return;
@@ -461,12 +466,13 @@
 
   // Картинка траси — справжній кадр гонки: дорога, узбіччя й машинка саме такі, як будуть.
   // Випадковість щоразу та сама, тож картка завжди показує той самий гарний краєвид.
-  function drawTrackPicture(canvas, tr) {
+  function drawTrackPicture(canvas, tr, who) {
     let seed = tr.shot ? tr.shot[1] : 7;
     const r = root.race.create({
-      canvas: canvas, trackDef: tr, playerChar: root.sprites.CHARACTERS[0], carDef: root.sprites.CAR_TYPES[0],
+      canvas: canvas, trackDef: tr, playerChar: who ? who.driver : root.sprites.CHARACTERS[0], carDef: who ? who.car : root.sprites.CAR_TYPES[0],
       rng: function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
     });
+    r.hidden = !!who && who.hidden;
     r.playerZ = (tr.shot ? tr.shot[0] : 30) * root.road.SEG_LEN;
     r.draw();
   }

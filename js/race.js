@@ -1160,7 +1160,7 @@
           for (let i = 0; i < mine.length; i++) drawOpponent(mine[i], seg, W, H);
           ctx.restore();
         }
-        if (segIdx === carSeg && !fly) drawPlayer(W, H);
+        if (segIdx === carSeg && !fly && !r.hidden) drawPlayer(W, H);
       }
 
       ctx.restore();

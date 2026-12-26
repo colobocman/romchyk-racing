@@ -8,7 +8,9 @@
   const bonus = {};
 
   const HINT_AFTER = 5000; // стільки мовчки чекаємо, тоді показуємо, куди натиснути
-  const DONE_WAIT = 1300;  // радість перед подарунком
+  const DONE_WAIT = 2000;  // радість перед подарунком
+  const SKIP_AFTER = 10000; // ▶ з'являється згодом, щоб його не натиснули першим
+  const PRAISE = ['Чудово!', 'Молодець!', 'Супер!'];
   const DIRT = 9;          // плям на машині
 
   // Пожежна гасить, трактор збирає врожай, решта лускає кульки.
@@ -58,7 +60,11 @@
       if (over) return;
       over = true;
       clearTimeout(timer);
-      if (won) { audio.sfx('gift'); s.classList.add('won'); }
+      if (won) {
+        audio.sfx('gift');
+        audio.speak(utils.pick(PRAISE), true);
+        s.classList.add('won');
+      }
       setTimeout(function () { if (s.isConnected) onDone(won); }, won ? DONE_WAIT : 0);
     }
     function wait() { // торкнулись — відлік до підказки починається знову
@@ -120,7 +126,7 @@
         const big = el('div', 'bonus-number', '0'), row = el('div', 'bonus-row');
         let got = 0;
         for (let i = 0; i < plan.n; i++) {
-          row.appendChild(button('bonus-item', plan.item, function (b) {
+          const item = row.appendChild(button('bonus-item', plan.item, function (b) {
             b.disabled = true;
             b.textContent = plan.done;
             again(b, 'gone');
@@ -130,6 +136,8 @@
             audio.speak(got + '!');
             if (got === plan.n) end(true);
           }));
+          item.style.animationDelay = (-0.37 * i) + 's'; // гойдаються врізнобій
+          if (plan.item === '🎈') item.style.filter = 'hue-rotate(' + i * 75 + 'deg)';
         }
         target = function () { return row.querySelector('button:not(:disabled)'); };
         box.appendChild(big);
@@ -145,13 +153,14 @@
         for (let i = 0; i < DIRT; i++) { // три ряди плям по кузову
           spots.push({ x: 360 + (i % 3 - 1) * (moto ? 70 : 130) + utils.randInt(-22, 22), y: 190 + Math.floor(i / 3) * 80 + utils.randInt(-14, 14), r: utils.randInt(34, 46), life: 1 });
         }
-        let last = null, seen = 0;
+        let last = null, seen = 0, idle = 0, clean = 0, sponge = { x: 360, y: 240 };
         function rub(e, strength) {
           if (over) return;
           const b = cv.getBoundingClientRect(), k = cv.width / b.width;
           const x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k;
           const moved = last ? Math.min(60, Math.hypot(x - last.x, y - last.y)) / 90 : 0;
-          last = { x: x, y: y };
+          last = sponge = { x: x, y: y };
+          idle = 0;
           wait();
           let hit = false;
           spots.forEach(function (d) {
@@ -161,18 +170,27 @@
             if (d.life <= 0) audio.star(++seen);
           });
           if (hit && bubbles.length < 60) bubbles.push({ x: x + utils.randInt(-30, 30), y: y + utils.randInt(-24, 24), r: utils.randInt(8, 22), t: 0 });
-          if (spots.every(function (d) { return d.life <= 0; })) end(true);
+          if (spots.every(function (d) { return d.life <= 0; })) { audio.sfx('honk'); end(true); }
         }
         cv.addEventListener('pointerdown', function (e) { e.preventDefault(); last = null; audio.sfx('splash'); rub(e, 0.5); });
         cv.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') rub(e, 0); });
-        target = function () { return cv; };
+        // Поки не торкаються, губка сама показує, як терти найближчу пляму.
+        function show() {
+          idle += 1 / 60;
+          const d = spots.find(function (q) { return q.life > 0; });
+          if (idle < 1.5 && last || !d) return;
+          const a = idle * 5;
+          sponge.x += (d.x + Math.sin(a) * 44 - sponge.x) * 0.14;
+          sponge.y += (d.y + Math.sin(a * 0.5) * 12 - sponge.y) * 0.14;
+        }
         let start = null;
         (function frame(ts) {
           if (start !== null && !cv.isConnected) return;
           if (start === null && ts) start = ts;
           const t = ts && start ? (ts - start) / 1000 : 0;
           ctx.clearRect(0, 0, cv.width, cv.height);
-          root.sprites.drawCar(ctx, 360, 440, moto ? 340 : 420, carDef, { view: 0.7, t: t });
+          if (over) clean += 1 / 60;
+          root.sprites.drawCar(ctx, 360, 440 - Math.abs(Math.sin(clean * 6)) * 36 * Math.max(0, 1 - clean / 1.6), moto ? 340 : 420, carDef, { view: 0.7, t: t });
           spots.forEach(function (d) {
             if (d.life <= 0) return;
             ctx.globalAlpha = 0.35 + 0.6 * d.life;
@@ -192,6 +210,17 @@
             ctx.beginPath(); ctx.arc(b.x, b.y - b.t * 50, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           }
           ctx.globalAlpha = 1;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          if (over && clean) { // чиста машина сяє
+            [[190, 170], [350, 110], [540, 180], [250, 330], [480, 320]].forEach(function (p, i) {
+              ctx.font = Math.round(70 * Math.abs(Math.sin(clean * 4 + i * 1.3))) + 1 + 'px sans-serif';
+              ctx.fillText('✨', p[0], p[1]);
+            });
+          } else {
+            show();
+            ctx.font = '104px sans-serif';
+            ctx.fillText('🧽', sponge.x, sponge.y + 6);
+          }
           requestAnimationFrame(frame);
         })(0);
         box.appendChild(cv);
@@ -199,7 +228,8 @@
     };
     build[plan.kind]();
 
-    const skip = el('button', 'btn bonus-skip', '▶');
+    const skip = el('button', 'btn bonus-skip late', '▶');
+    setTimeout(function () { skip.classList.remove('late'); }, SKIP_AFTER);
     skip.setAttribute('aria-label', 'Далі');
     skip.addEventListener('click', function () { audio.sfx('click'); end(false); });
     s.appendChild(skip);
