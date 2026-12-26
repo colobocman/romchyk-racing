@@ -187,6 +187,7 @@
       mission.i++;
       const whole = !mission.tasks[mission.i];
       const word = whole && mission.word || ev.task.word;
+      if (whole && mission.word && root.stats && root.stats.word) root.stats.word(mission.word[0]);
       if (correct) {
         audio.sfx('ding');
         reward();
