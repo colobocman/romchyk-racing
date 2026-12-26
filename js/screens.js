@@ -356,12 +356,43 @@
   // --- Білдери екранів (кроки 5–7) ---
 
   // next — {track, level}: гонки вже були, тож «ГРАТИ» одразу пускає наступний рівень.
+  // Машина під назвою під'їжджає, блимає вогниками, а від дотику сигналить і підстрибує.
+  const ARRIVE = 1.1;
+  function buildMenuCar(data) {
+    const cv = el('canvas', 'menu-car'), ctx = cv.getContext('2d');
+    const car = data.car || root.sprites.CAR_TYPES[0], driver = data.driver || root.sprites.CHARACTERS[0];
+    cv.width = 720; cv.height = 340;
+    let start = null, hop = null, tapped = false;
+    cv.addEventListener('click', function () {
+      root.audio.init();
+      root.audio.sfx('honk');
+      tapped = true;
+    });
+    function frame(ts) {
+      if (!cv.isConnected) return;
+      if (start === null) start = ts;
+      if (tapped) { hop = ts; tapped = false; }
+      const t = (ts - start) / 1000, k = Math.min(1, t / ARRIVE), away = Math.pow(1 - k, 3);
+      const jump = hop === null ? 1 : Math.min(1, (ts - hop) / 600);
+      const beat = (t - ARRIVE) % 4; // двічі блимнула — і пауза
+      const lights = k === 1 && (beat < 0.22 || (beat > 0.4 && beat < 0.62)) || jump < 1;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      root.sprites.drawCar(ctx, 360 + away * 620, 316 + Math.sin(t * 9) * 1.5, car.shape === 'moto' ? 190 : 290, car, {
+        driver: driver, t: t, brake: lights, view: k < 1 ? -0.95 : -0.7 + Math.sin((t - ARRIVE) * 0.9) * 0.18, lift: Math.sin(jump * Math.PI) * 50
+      });
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    return cv;
+  }
+
   function buildMenu(data) {
     const s = el('div', 'screen screen-menu');
     decorScreen(s);
     s.appendChild(buildMuteButton());
     const hero = el('div', 'menu-hero');
-    hero.appendChild(el('h1', 'title title-bounce', 'Ромчик-Гонщик 🏎️'));
+    hero.appendChild(el('h1', 'title title-bounce', 'Ромчик-Гонщик'));
+    hero.appendChild(buildMenuCar(data));
     const play = el('button', 'btn btn-big', 'ГРАТИ ▶');
     play.addEventListener('click', function () {
       root.audio.sfx('click');
@@ -401,8 +432,9 @@
     hero.appendChild(el('h2', 'title', titleText));
     const grid = el('div', 'cards cards-' + items.length);
     let picked = null; // дотик до картинки одразу веде далі, окремої кнопки немає
-    items.forEach(function (item) {
+    items.forEach(function (item, i) {
       const card = el('button', 'card');
+      card.style.animationDelay = i * 45 + 'ms'; // картки вистрибують одна за одною
       renderCard(card, item);
       const locked = !!isLocked && isLocked(item);
       if (locked) card.classList.add('card-locked');
@@ -418,6 +450,7 @@
         picked = item;
         card.classList.add('selected');
         root.audio.sfx('pop');
+        root.audio.sfx(item.shape ? 'honk' : 'ding'); // машина озивається гудком
         root.audio.speak(speakFor(item));
         setTimeout(function () { if (s.isConnected) onDone(item); }, PICK_MS);
       });

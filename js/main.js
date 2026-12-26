@@ -139,7 +139,8 @@
   function showMenu() {
     if (updateReady) { location.reload(); return; }
     menuOpen = true;
-    screens.show('menu', { next: recall() && { track: chosen.trackDef, level: progress.races + 1 } });
+    const again = recall();
+    screens.show('menu', { next: again && { track: chosen.trackDef, level: progress.races + 1 }, car: again && chosen.carDef, driver: again && chosen.charDef });
   }
 
   // Спершу дрон показує, що чекає на трасі; дотик його пропускає.

@@ -5,7 +5,7 @@ html, body {
   touch-action: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   background: #000;
-  font-family: "Chalkboard SE", "Comic Sans MS", cursive, sans-serif;
+  font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
 }
 
 #game {
@@ -25,7 +25,8 @@ html, body {
 }
 
 /* === UI-екрани (Task 9) === */
-#ui { font-family: 'Chalkboard SE', 'Comic Sans MS', cursive, sans-serif; }
+/* той самий округлий жирний шрифт, що в сусідніх іграх: він уже є на пристрої */
+#ui { font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif; font-weight: 800; }
 #ui .screen {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 20px; padding: 16px;
@@ -33,9 +34,14 @@ html, body {
   pointer-events: auto; background: linear-gradient(#4FC3F7, #B3E5FC);
   animation: screen-in 0.35s ease-out;
 }
-#ui .title { margin: 0; color: #fff; font-size: clamp(28px, 6vw, 56px); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.2); }
+#ui .title { margin: 0; color: #fff; font-size: clamp(28px, 6vw, 56px); font-weight: 900; line-height: 1.1; }
+#ui .screen-menu .title, #ui .screen-cards .title, #ui .screen-finish .title { /* обведення тінями: однакове в усіх браузерах */
+  text-shadow: 0.05em 0 0 #1565C0, -0.05em 0 0 #1565C0, 0 0.05em 0 #1565C0, 0 -0.05em 0 #1565C0, 0.036em 0.036em 0 #1565C0, -0.036em 0.036em 0 #1565C0, 0.036em -0.036em 0 #1565C0, -0.036em -0.036em 0 #1565C0, 0 0.13em 0 #0D47A1;
+}
+#ui .screen-menu .title { font-size: clamp(34px, 11vmin, 84px); color: #FFEB3B; }
+#ui .menu-car { width: min(76vw, 60vh, 480px); margin: -6px 0 -4px; cursor: pointer; }
 #ui .btn {
-  min-height: 64px; padding: 12px 32px; font-size: 32px; font-family: inherit;
+  min-height: 64px; padding: 12px 32px; font-size: 32px; font-family: inherit; font-weight: inherit; white-space: nowrap; transition: transform 0.12s;
   color: #fff; background: #43A047; border: none; border-radius: 20px;
   box-shadow: 0 6px 0 #2E7D32; cursor: pointer; pointer-events: auto;
 }
@@ -69,10 +75,14 @@ html, body {
 #ui .card {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 8px; min-width: 0; min-height: 0; box-sizing: border-box; background: #fff;
-  border: 4px solid transparent; border-radius: 20px; font-family: inherit;
-  cursor: pointer; pointer-events: auto; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  border: 4px solid #fff; border-radius: 24px; font-family: inherit; font-weight: inherit;
+  cursor: pointer; pointer-events: auto; box-shadow: 0 7px 0 #1E88E5, 0 12px 14px rgba(0, 0, 0, 0.18);
+  animation: card-in 0.45s cubic-bezier(0.3, 1.6, 0.6, 1) backwards; transition: transform 0.12s, box-shadow 0.12s;
 }
-#ui .card.selected { border-color: #FDD835; transform: scale(1.06); }
+#ui .card:active { transform: translateY(5px) scale(0.95); box-shadow: 0 2px 0 #1E88E5; }
+#ui .card.selected { border-color: #FDD835; background: #FFF9C4; box-shadow: 0 7px 0 #F9A825; animation: card-boing 0.45s ease-out; }
+@keyframes card-in { from { opacity: 0; transform: translateY(40px) scale(0.6); } }
+@keyframes card-boing { 0% { transform: scale(0.92); } 35% { transform: scale(1.13); } 65% { transform: scale(0.99); } 100% { transform: scale(1.05); } }
 #ui .card canvas { flex: 1 1 0; min-height: 0; max-width: 100%; object-fit: contain; }
 #ui .card-label { font-size: clamp(12px, 2.4vmin + 6px, 20px); line-height: 1.1; color: #37474F; }
 #ui .card-track { position: relative; padding: 0; overflow: hidden; }
@@ -82,7 +92,7 @@ html, body {
   font-size: clamp(18px, 3vmin + 6px, 28px); font-weight: bold;
 }
 #ui .menu-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-#ui .menu-next { font-size: 26px; font-weight: bold; color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
+#ui .menu-next { font-size: 26px; font-weight: bold; color: #fff; text-shadow: 0 2px 0 #1565C0, 0 0 5px #1565C0; }
 #ui .cards-10 .card { position: relative; }
 #ui .card-power { position: absolute; top: 4px; left: 7px; font-size: clamp(16px, 3.4vmin, 26px); line-height: 1.1; }
 #ui .hud-goal-power { font-size: clamp(16px, 4vmin, 28px); color: #37474F; white-space: nowrap; }
@@ -178,7 +188,7 @@ html, body {
 #ui .sticker-label { font-size: 22px; color: #E53935; font-weight: bold; }
 /* Подарунок: коробка, з якої виїжджає машина */
 #ui .gift {
-  position: relative; z-index: 2; border: none; background: none; padding: 0; font-family: inherit; cursor: pointer;
+  position: relative; z-index: 2; border: none; background: none; padding: 0; font-family: inherit; font-weight: inherit; cursor: pointer;
   width: min(92vw, 420px); height: min(46vh, 340px); font-size: min(34vh, 40vw, 220px); line-height: 1;
   animation: gift-wait 0.9s ease-in-out infinite;
 }
@@ -342,6 +352,8 @@ html, body {
 
 /* === Вертикальний телефон === */
 @media (orientation: portrait) {
+  #ui .menu-car { width: min(94vw, 60vh); }
+  #ui .screen-cards .title { font-size: clamp(21px, 7vw, 44px); }
   #ui .hud-items { font-size: 1.6em; } /* лічити доводиться на ходу */
   #ui .cards-4 { --cols: 2; --rows: 2; }
   #ui .cards-6 { --cols: 2; --rows: 3; }
@@ -365,7 +377,8 @@ html, body {
   #ui .screen { gap: 8px; padding: 8px; }
   #ui .menu-hero { gap: 10px; }
   #ui .title { font-size: 28px; }
-  #ui .screen-menu .title { font-size: 44px; }
+  #ui .screen-menu .title { font-size: 46px; }
+  #ui .menu-car { width: min(60vw, 66vh); margin: -8px 0; }
   #ui .btn { min-height: 52px; font-size: 26px; padding: 8px 26px; }
   #ui .btn-big { font-size: 38px; padding: 12px 44px; }
   #ui .btn-corner { min-height: 48px; width: 48px; height: 48px; padding: 0; }
