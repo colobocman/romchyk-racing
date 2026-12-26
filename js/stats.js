@@ -426,18 +426,58 @@
   home.href = (/\/v\d+\/[^/]*$/.test(location.pathname) ? '../' : '') + (/\/romchyk-games\//.test(location.pathname) ? '../' : '../romchyk-games/');
   home.setAttribute('aria-label', 'Усі ігри');
   home.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-  home.addEventListener('click', function (e) {
-    e.stopPropagation();
-    if (navigator.onLine !== false || !window.caches) return;
-    // Без інтернету меню відкриється, лише якщо його вже відкривали: інакше була б сторінка помилки.
-    e.preventDefault();
+  // Без інтернету меню відкриється, лише якщо його вже відкривали: інакше була б сторінка помилки.
+  function leave(b) {
+    const go = function () { location.href = home.href; };
+    if (navigator.onLine !== false || !window.caches) { go(); return; }
     caches.match(home.href).then(function (r) {
-      if (r) { location.href = home.href; return; }
-      home.textContent = '📶';
-      setTimeout(function () { home.textContent = '🏠'; }, 1500);
+      if (r) { go(); return; }
+      b.textContent = '📶';
+      setTimeout(function () { b.textContent = '🏠'; }, 1500);
     });
+  }
+  home.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); leave(home); });
+
+  // Той самий будиночок посеред гри: на головному екрані iPhone кнопки «назад» немає.
+  // Випадковий дотик лише збільшує його, у меню веде другий дотик протягом трьох секунд.
+  const OWN = game === 'romchyk-racing'; // у «Гонщика» посеред гонки є свій будиночок
+  const SIZE = 44;
+  const exit = el('button', 'display:none;position:fixed;z-index:36;width:' + SIZE + 'px;height:' + SIZE + 'px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.8);font-size:24px;line-height:' + SIZE + 'px;text-align:center;opacity:.6;transition:transform .2s,opacity .2s;touch-action:none;cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none', '🏠', document.body);
+  exit.id = 'exitBtn';
+  exit.setAttribute('aria-label', 'Усі ігри: натисни двічі');
+  let armed = 0, since = 0;
+  function arm(on) {
+    clearTimeout(armed);
+    armed = on ? setTimeout(function () { arm(false); }, 3000) : 0;
+    exit.style.transform = on ? 'scale(1.5)' : '';
+    exit.style.opacity = on ? '1' : '.6';
+    if (on && exit.animate) exit.animate([{ rotate: '0deg' }, { rotate: '-14deg' }, { rotate: '14deg' }, { rotate: '0deg' }], { duration: 450, iterations: 3 });
+  }
+  ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup'].forEach(function (n) { exit.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true }); });
+  exit.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  exit.addEventListener('click', function (e) {
+    e.stopPropagation();
+    exit.blur(); // щоб пробіл чи Enter у грі не натиснув будиночок
+    if (!armed) { since = Date.now(); arm(true); } else if (Date.now() - since > 350) { arm(false); leave(exit); } // швидке подвійне тицяння не рахуємо
   });
-  const show = function () { btn.style.display = inMenu() ? 'block' : 'none'; home.style.display = inMenu() && !HUB ? 'block' : 'none'; };
+  // Поруч зі звуком: під ним або збоку, ближче до середини екрана.
+  const SIDE = { 'romchyk-farm': true }; // на Фермі під звуком кукурудза й сіно
+  function place() {
+    const s = document.querySelector('#sound, #mute, #muteBtn'), r = s && s.getBoundingClientRect();
+    if (!r || !r.width) { exit.style.right = 'max(10px,env(safe-area-inset-right))'; exit.style.left = 'auto'; exit.style.top = 'max(10px,env(safe-area-inset-top))'; return; }
+    const side = SIDE[game], left = r.left < innerWidth / 2, mid = (r.width - SIZE) / 2;
+    exit.style.right = 'auto';
+    exit.style.left = (side ? (left ? r.right + 10 : r.left - SIZE - 10) : r.left + mid) + 'px';
+    exit.style.top = (side ? r.top + mid : r.bottom + 12) + 'px';
+  }
+  const show = function () {
+    const menu = inMenu(), play = !menu && !HUB && !OWN && !box;
+    btn.style.display = menu ? 'block' : 'none';
+    home.style.display = menu && !HUB ? 'block' : 'none';
+    if (!play && armed) arm(false);
+    exit.style.display = play ? 'block' : 'none';
+    if (play) place();
+  };
   show();
   setInterval(show, 300);
 
