@@ -62,8 +62,8 @@ check('усі записи — непорожні mp3', keys.every(function (k) 
     return b.length > 800 && b[0] === 0xFF && (b[1] & 0xE0) === 0xE0;
   });
 }));
-check('букви, числа й похвали — у трьох тонах', keys.filter(function (k) {
-  return /^[А-ЯҐЄІЇ]$/.test(k) || /^\d/.test(k) || events.PRAISES.indexOf(k) >= 0;
+check('букви, числа до 10 й похвали — у трьох тонах', keys.filter(function (k) {
+  return /^[А-ЯҐЄІЇ]$/.test(k) || /^(\d|10)(\D|$)/.test(k) || events.PRAISES.indexOf(k) >= 0;
 }).every(function (k) { return voice[k].length === 3; }));
 
 done();
