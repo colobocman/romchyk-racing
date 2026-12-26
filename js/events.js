@@ -64,6 +64,8 @@
   };
 
   const PRAISES = events.PRAISES = ['Молодець!', 'Супер!', 'Чудово!', 'Так тримати!', 'Вау, правильно!', 'Оце швидкість!', 'Ти справжній гонщик!'];
+  // Після хибної таблички їдемо далі без докору, щоразу з іншою фразою.
+  const ONWARD = events.ONWARD = ['Їдемо далі!', 'Поїхали!', 'Повний вперед!'];
   const GENTLE = events.GENTLE = ['Ой, спробуй ще!', 'Майже! Спробуй ще раз!'];
 
   events.createController = function (r, progress, ui, rng) {
@@ -75,6 +77,7 @@
       const gates = ctrl.events.filter(function (ev) { return ev.type === 'gate'; });
       r.world.at = [gates[1], gates[gates.length - 1]].map(function (ev) { return ev.z + 5 * road.SEG_LEN; });
     }
+    let missed = 0;
     let barIn = 0; // за скільки секунд показати наступне завдання замість розв'язаного
     function showBar() {
       barIn = 0;
@@ -195,7 +198,8 @@
         if (ui.showToast) ui.showToast(right, false);
         audio.sfx('wrong');
         const name = ev.task.kind === 'letter' ? 'буква' : (right.length > 1 ? 'число' : 'цифра');
-        audio.speak(voiced ? utils.fmt('Це {word} {x}. Наступного разу вийде!', { word: name, x: right }) : 'Наступного разу вийде!');
+        if (voiced) audio.speak(utils.fmt('Це {word} {x}.', { word: name, x: right }));
+        audio.speak(ONWARD[missed++ % ONWARD.length], voiced);
       }
       if (word) audio.speak(learning.wordKey(word), true);
       if (whole) {

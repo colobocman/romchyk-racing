@@ -359,7 +359,7 @@
       else if (countdown > 0) { r.idle(dt); tickCountdown(dt); }
       else {
         r.update(dt); // r.update вже модулює звук двигуна — тут не дублюємо
-        if (r) screens.updateHUD({ distance: r.carZ() / r.length, place: r.place() });
+        if (r) screens.updateHUD({ distance: r.carZ() / r.length });
       }
       if (r) r.draw();
     } else {

@@ -134,9 +134,9 @@
         lane: '#FFFFFF'
       },
       scenery: ['fir', 'firs', 'fir', 'snowman', 'firs', 'tree', 'fir', 'penguins', 'firs', 'drift', 'igloo', 'fir', 'lake', 'drift'],
-      gap: [2, 5],
-      spread: 1.5,
-      posts: [{ key: 'cane', every: 14, offset: 1.42, pair: true }],
+      gap: [5, 10],
+      spread: 1.7,
+      posts: [{ key: 'cane', every: 24, offset: 1.42, pair: true }],
       bgTrain: false,
       bgBoats: false,
       // Снігові гірки: м'які повороти ±3..4 і хвилясті пагорби ±3..6. Разом 501 сегмент.
@@ -173,9 +173,9 @@
         lane: '#FFF3B0'
       },
       scenery: ['house', 'nightfir', 'nighttree', 'house', 'nightfir', 'owl', 'tower', 'nighttree', 'tent', 'nightfir'],
-      gap: [3, 5],
-      spread: 1.3,
-      posts: [{ key: 'lamp', every: 12, offset: 1.3, pool: true }, { key: 'post', every: 4, offset: 1.23, pair: true }],
+      gap: [6, 10],
+      spread: 1.6,
+      posts: [{ key: 'lamp', every: 20, offset: 1.3, pool: true }, { key: 'post', every: 10, offset: 1.23, pair: true }],
       headlights: true,
       bgTrain: true,
       bgBoats: false,
@@ -210,9 +210,9 @@
         lane: '#FFF59D'
       },
       scenery: ['saturn', 'crystal', 'alien', 'earth', 'satellite', 'candy', 'astronaut', 'crystal', 'moon', 'alien'],
-      gap: [4, 7],
+      gap: [10, 15],
       spread: 2.6,
-      posts: [{ key: 'beacon', every: 8, offset: 1.3, pair: true }],
+      posts: [{ key: 'beacon', every: 18, offset: 1.3, pair: true }],
       glow: 'rgba(120,190,255,0.28)', // світляна облямівка дороги
       rainbow: ['#4A55B8', '#5B4FC0', '#7449BE', '#8E47B4', '#A1489F', '#8E47B4', '#7449BE', '#5B4FC0', '#4A55B8', '#3B66BE', '#2F7DBB', '#3B66BE'],
       bgTrain: false,

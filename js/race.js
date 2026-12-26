@@ -242,8 +242,6 @@
     // playerZ — це камера; сама машина їде на CAR_DZ попереду неї. Усі зіткнення,
     // ворота, зупинки й фініш рахуємо від машини — там, де дитина її бачить.
     r.carZ = function () { return r.playerZ + road.CAR_DZ; };
-    // Котрим їдемо серед усіх машин: 1 — попереду.
-    r.place = function () { const z = r.carZ(); return 1 + (r.state === 'finished' ? 0 : r.opponents.filter(function (o) { return o.z > z + 60; }).length); };
     r.boost = function (sec) { r.boostT = Math.max(r.boostT, sec); };
     // За скільки до stopZ треба почати гальмувати, щоб зупинка вийшла м'якою.
     r.brakeDistance = function () { return r.speed * r.speed / (2 * BRAKE); };
@@ -1008,6 +1006,7 @@
       const camY = fly ? smoothY(camZ) + road.CAM_HEIGHT + fly.h : road.camY(r.segments, camZ) + r.lift * CAM_FOLLOW;
       const camX = (fly ? fly.x : r.playerX) * road.ROAD_WIDTH;
       let maxY = H;
+      const beam = [];
       let x = 0;
       let dx = -(baseSeg.curve * basePercent);
 
@@ -1037,10 +1036,12 @@
         const rainbow = trackDef.rainbow; // райдужна дорога: кольори плавно міняються вздовж
         polygon(p1.x - p1.w, low, p1.x + p1.w, low, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y,
           rainbow ? rainbow[Math.floor(segIdx / road.RUMBLE) % rainbow.length] : light ? pal.road : pal.roadAlt);
-        if (trackDef.headlights && !fly) headlight(p1, p2, segIdx - r.carZ() / road.SEG_LEN, W);
+        if (trackDef.headlights && !fly) beam.push([p1, p2, segIdx - r.carZ() / road.SEG_LEN]);
         if (light) polygon(p1.x - p1.w / 32, low, p1.x + p1.w / 32, low, p2.x + p2.w / 32, p2.y, p2.x - p2.w / 32, p2.y, pal.lane);
         maxY = p2.y;
       }
+
+      beam.forEach(function (b) { headlight(b[0], b[1], b[2], W); }); // поверх готової дороги, щоб смуги його не перекривали
 
       // Предмети від дальніх до ближніх; машина гравця — на своєму місці в цьому порядку.
       const carSeg = Math.floor(r.carZ() / road.SEG_LEN);

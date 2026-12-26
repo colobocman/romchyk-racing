@@ -14,10 +14,10 @@ const eq = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
 // --- речення з буквами й числами складаються з частин ---
 check('буква звучить двічі', eq(audio.voiceParts('Проїдь через букву М!'), ['Проїдь через букву', 'М', 'М']));
 check('м\'який знак без слова «букву»', eq(audio.voiceParts('Знайди букву Ь!'), ['Знайди', 'Ь', 'Ь']));
-check('помилка: буква один раз', eq(audio.voiceParts('Це буква М. Наступного разу вийде!'), ['Це буква', 'М', 'Наступного разу вийде!']));
-check('помилка: м\'який знак', eq(audio.voiceParts('Це буква Ь. Наступного разу вийде!'), ['Це', 'Ь', 'Наступного разу вийде!']));
+check('помилка: буква один раз', eq(audio.voiceParts('Це буква М.'), ['Це буква', 'М']));
+check('помилка: м\'який знак', eq(audio.voiceParts('Це буква Ь.'), ['Це', 'Ь']));
 check('цифра', eq(audio.voiceParts('Проїдь через цифру 7!'), ['Проїдь через цифру', '7!', '7!']));
-check('число 10', eq(audio.voiceParts('Це число 10. Наступного разу вийде!'), ['Це число', '10!', 'Наступного разу вийде!']));
+check('число 10', eq(audio.voiceParts('Це число 10.'), ['Це число', '10!']));
 check('три числа', eq(audio.voiceParts('Скільки буде 5 плюс 2 мінус 3?'), ['Скільки буде', '5 плюс', '2 мінус', '3?']));
 check('додавання', eq(audio.voiceParts('Скільки буде 2 плюс 3?'), ['Скільки буде', '2 плюс', '3?']));
 check('віднімання', eq(audio.voiceParts('Скільки буде 10 мінус 4?'), ['Скільки буде', '10 мінус', '4?']));
@@ -25,9 +25,9 @@ check('звичайна фраза ціла', eq(audio.voiceParts('Молоде�
 
 // --- для кожної фрази, яку може сказати гра, є всі записи ---
 const texts = [];
-learning.LETTERS.forEach(function (ch) { texts.push(ch, 'Це буква ' + ch + '. Наступного разу вийде!'); });
+learning.LETTERS.forEach(function (ch) { texts.push(ch, 'Це буква ' + ch + '.'); });
 learning.WORDS.forEach(function (w) { texts.push(learning.wordKey(w)); });
-for (let a = 1; a <= 10; a++) texts.push(a + '!', 'Це ' + (a > 9 ? 'число ' : 'цифра ') + a + '. Наступного разу вийде!');
+for (let a = 1; a <= 10; a++) texts.push(a + '!', 'Це ' + (a > 9 ? 'число ' : 'цифра ') + a + '.');
 for (let n = 0; n < 3000; n++) { // усе, що може спитати гра
   const p = learning.createProgress();
   p.races = n; p.math.level = p.numbers.level = (n >> 3) % 6; p.letters.level = n % 4;
@@ -38,7 +38,7 @@ sprites.CHARACTERS.forEach(function (c) { texts.push(c.hello); });
 sprites.CAR_TYPES.concat(learning.STICKERS).forEach(function (c) { texts.push(c.label); });
 sprites.GIFT_CARS.forEach(function (c) { texts.push(c.say || c.label); }); // say — поки назву не начитано
 tracks.TRACKS.forEach(function (t) { texts.push(t.name); });
-texts.push.apply(texts, events.PRAISES.concat(events.GENTLE, Object.values(screens.SAY)));
+texts.push.apply(texts, events.PRAISES.concat(events.GENTLE, events.ONWARD, Object.values(screens.SAY)));
 // Решта фраз — просто рядки в коді: audio.speak('…') і say: '…'.
 ['events', 'main', 'screens', 'learning'].forEach(function (f) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', f + '.js'), 'utf8');

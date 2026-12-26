@@ -20,9 +20,7 @@
   let current = null;
   let hud = null;
   let hudCar = null;
-  let hudPlace = null;
   let hudTurbo = null;
-  let placeShown = 0;
   let taskEl = null;
   let taskButtons = [];
 
@@ -139,8 +137,6 @@
     track.appendChild(hudCar);
     track.appendChild(el('div', 'hud-track-flag', '🏁'));
     hud.appendChild(track);
-    hudPlace = el('div', 'hud-place', '');
-    hud.appendChild(hudPlace);
     hudTurbo = el('button', 'btn hud-turbo', '🚀');
     hudTurbo.addEventListener('pointerdown', function (e) {
       e.preventDefault();
@@ -158,10 +154,6 @@
     if (hudTurbo && data && typeof data.turbo === 'number') {
       hudTurbo.disabled = !data.turbo;
       hudTurbo.setAttribute('data-n', data.turbo || '');
-    }
-    if (hudPlace && data && data.place && data.place !== placeShown) {
-      placeShown = data.place;
-      hudPlace.textContent = ['🥇', '🥈', '🥉'][data.place - 1] || '4️⃣';
     }
     if (hudCar && data && typeof data.distance === 'number') {
       hudCar.style.left = (Math.max(0, Math.min(1, data.distance)) * 100).toFixed(1) + '%';
@@ -204,8 +196,7 @@
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
     hud = null;
     hudCar = null;
-    hudPlace = hudTurbo = null;
-    placeShown = 0;
+    hudTurbo = null;
   };
 
   // --- Оверлей завдань (сюжетні зупинки) ---
