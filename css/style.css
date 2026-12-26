@@ -342,6 +342,7 @@ html, body {
 
 /* === Вертикальний телефон === */
 @media (orientation: portrait) {
+  #ui .hud-items { font-size: 1.6em; } /* лічити доводиться на ходу */
   #ui .cards-4 { --cols: 2; --rows: 2; }
   #ui .cards-6 { --cols: 2; --rows: 3; }
   #ui .cards-10 { --cols: 2; --rows: 5; --gap: 10px; }
