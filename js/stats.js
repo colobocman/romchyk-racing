@@ -463,9 +463,15 @@
   // Поруч зі звуком: під ним або збоку, ближче до середини екрана.
   const SIDE = { 'romchyk-farm': true }; // на Фермі під звуком кукурудза й сіно
   function place() {
-    const s = document.querySelector('#sound, #mute, #muteBtn'), r = s && s.getBoundingClientRect();
+    const side = SIDE[game], s = document.querySelector('#sound, #mute, #muteBtn'), r = s && s.getBoundingClientRect();
     if (!r || !r.width) { exit.style.right = 'max(10px,env(safe-area-inset-right))'; exit.style.left = 'auto'; exit.style.top = 'max(10px,env(safe-area-inset-top))'; return; }
-    const side = SIDE[game], left = r.left < innerWidth / 2, mid = (r.width - SIZE) / 2;
+    if (side && innerHeight > innerWidth) { // стоячи там широка картка завдання, тож будиночок у кутку на сонечку
+      exit.style.right = 'auto';
+      exit.style.left = 'max(7px,env(safe-area-inset-left))';
+      exit.style.top = 'max(7px,env(safe-area-inset-top))';
+      return;
+    }
+    const left = r.left < innerWidth / 2, mid = (r.width - SIZE) / 2;
     exit.style.right = 'auto';
     exit.style.left = (side ? (left ? r.right + 10 : r.left - SIZE - 10) : r.left + mid) + 'px';
     exit.style.top = (side ? r.top + mid : r.bottom + 12) + 'px';
