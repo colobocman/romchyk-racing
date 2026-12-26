@@ -49,8 +49,10 @@
       return { text: String(w), correct: false };
     })), rng);
   }
+  // Двійників не пропонуємо: КІТ і КИТ, ДІМ і ДИМ — обидва справжні слова.
+  const TWIN = { 'І': 'И', 'И': 'І' };
   function letterWrong(word, count, rng) {
-    return utils.shuffle(learning.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return word.indexOf(c) < 0; }), rng).slice(0, count);
+    return utils.shuffle(learning.POPULAR.concat(['Я', 'З', 'Б', 'Г', 'Ч']).filter(function (c) { return word.indexOf(c) < 0 && word.indexOf(TWIN[c]) < 0; }), rng).slice(0, count);
   }
   // На ходу спершу дві таблички, далі три.
   function wrongs(level) { return level ? 2 : 1; }

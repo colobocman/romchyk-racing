@@ -25,7 +25,7 @@ function sumOk(t) {
   const parts = t.prompt.replace(' = ?', '').replace('?', learning.rightOf(t)).split('=');
   return value(parts[0]) === (parts[1] ? value(parts[1]) : Number(learning.rightOf(t)));
 }
-const missingOk = (t) => t.word[0][t.at] === learning.rightOf(t) && t.options.every((o) => o.correct || t.word[0].indexOf(o.text) < 0) && t.prompt.indexOf('_') > 0;
+const missingOk = (t) => t.word[0][t.at] === learning.rightOf(t) && t.options.every((o) => o.correct || (t.word[0].indexOf(o.text) < 0 && !(o.text === 'И' && t.word[0].includes('І')) && !(o.text === 'І' && t.word[0].includes('И')))) && t.prompt.indexOf('_') > 0;
 for (let level = 0; level <= 5; level++) {
   let ok = true, big = 0;
   for (let races = 0; races < 200; races++) {
