@@ -474,7 +474,9 @@
     const left = r.left < innerWidth / 2, mid = (r.width - SIZE) / 2;
     exit.style.right = 'auto';
     exit.style.left = (side ? (left ? r.right + 10 : r.left - SIZE - 10) : r.left + mid) + 'px';
-    exit.style.top = (side ? r.top + mid : r.bottom + 12) + 'px';
+    // У «Потязі» стоячи під звуком лежать літери слова, а над ним вільно.
+    const over = game === 'romchyk-train' && innerHeight > innerWidth && r.top > SIZE + 10;
+    exit.style.top = (side ? r.top + mid : over ? r.top - SIZE - 5 : r.bottom + 12) + 'px';
   }
   const show = function () {
     const menu = inMenu(), play = !menu && !HUB && !OWN && !box;
