@@ -103,7 +103,7 @@
     return opponents;
   }
 
-  const COUNT_STEP = 0.75;
+  const COUNT_STEP = 0.6;
 
   function tickCountdown(dt) {
     countdown -= dt;
@@ -137,7 +137,7 @@
       carDef: chosen.carDef,
       opponents: pickOpponents(),
       shortTrack: isTestMode(),
-      slalom: true
+      rounds: 2
     });
     ctrl = events.createController(r, progress, ui, Math.random);
     r.onFinish = onRaceFinish;
@@ -154,9 +154,10 @@
       r.startIntro();
       introOn = true;
       audio.scene('drone', 3);
-      screens.showPrompt('Рівень ' + (progress.races + 1) + ': ' + chosen.trackDef.name, chosen.trackDef.emoji);
+      screens.showGoal(learning.goal(ctrl.mission), 'Рівень ' + (progress.races + 1));
     } else audio.startEngine(chosen.carDef.id);
     audio.playMusic(chosen.trackDef.id);
+    ctrl.announce();
   }
 
   function stopRace() {
@@ -164,6 +165,7 @@
     audio.playMusic(null);
     screens.hideTask();
     screens.hidePrompt();
+    screens.hideGoal();
     screens.hideToast();
     screens.showCount(null);
     screens.hideHUD();
@@ -196,6 +198,7 @@
       screens.hideHUD();
       screens.show('finish', {
         stars: progress.stars,
+        word: ctrl.mission.word,
         sticker: gift.sticker,
         car: chosen.carDef,
         level: progress.races + 1,
@@ -231,7 +234,6 @@
       onNextLevel: function (trackDef) {
         chosen.trackDef = trackDef;
         startRace();
-        audio.speak(trackDef.name);
       },
       onOtherTrack: function () {
         stopRace();
@@ -327,7 +329,7 @@
       if (introOn && !r.intro) { // дрон долетів або його пропустили дотиком
         introOn = false;
         audio.stopScenes();
-        screens.hidePrompt();
+        screens.hideGoal();
         audio.startEngine(chosen.carDef.id);
       }
       if (r.intro) r.idle(dt);

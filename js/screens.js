@@ -19,7 +19,6 @@
   let cb = {};
   let current = null;
   let hud = null;
-  let hudStars = null;
   let hudCar = null;
   let hudPlace = null;
   let hudTurbo = null;
@@ -129,13 +128,11 @@
   screens.showHUD = function () {
     if (hud) return;
     hud = el('div', 'hud');
-    hudStars = el('div', 'hud-stars', '⭐ 0');
     const mute = buildMuteButton();
     const home = buildHoldButton('🏠', function () {
       root.audio.sfx('click');
       if (cb.onHome) cb.onHome();
     });
-    hud.appendChild(hudStars);
     // Смужка шляху: машинка їде до прапорця — видно, скільки лишилось до фінішу.
     const track = el('div', 'hud-track');
     hudCar = el('div', 'hud-track-car', '🏎️');
@@ -158,9 +155,6 @@
   };
 
   screens.updateHUD = function (data) {
-    if (hudStars && data && typeof data.stars === 'number') {
-      hudStars.textContent = '⭐ ' + data.stars;
-    }
     if (hudTurbo && data && typeof data.turbo === 'number') {
       hudTurbo.disabled = !data.turbo;
       hudTurbo.setAttribute('data-n', data.turbo || '');
@@ -178,19 +172,37 @@
   screens.showMission = function (bar) {
     screens.hidePrompt();
     if (!bar || (!bar.slots && !bar.text)) return;
-    promptEl = el('div', 'hud-prompt hud-mission');
+    promptEl = el('div', 'hud-prompt hud-mission' + (bar.done ? ' done' : ''));
     if (bar.pic) promptEl.appendChild(el('span', 'hud-mission-pic', bar.pic));
     if (bar.text) promptEl.appendChild(el('span', 'hud-mission-text', bar.text));
     (bar.slots || []).forEach(function (v, i) {
-      promptEl.appendChild(el('span', 'hud-slot' + (v ? ' full' : i === bar.now ? ' now' : ''), v || (i === bar.now ? '?' : '')));
+      const pale = !v && bar.ghost ? bar.ghost[i] : '';
+      promptEl.appendChild(el('span', 'hud-slot' + (v ? ' full' : i === bar.now ? ' now' : '') + (pale ? ' ghost' : '') + (i === bar.pop ? ' pop' : ''),
+        v || pale || (i === bar.now ? '?' : '')));
     });
     ui.appendChild(promptEl);
+  };
+
+  // Велика картка перед стартом: що складаємо чи рахуємо в цій гонці.
+  let goalEl = null;
+  screens.showGoal = function (goal, level) {
+    screens.hideGoal();
+    goalEl = el('div', 'hud-goal');
+    goalEl.appendChild(el('div', 'hud-goal-title', level + ' · ' + goal.title));
+    const row = el('div', 'hud-goal-row');
+    if (goal.pic) row.appendChild(el('span', 'hud-goal-pic', goal.pic));
+    row.appendChild(el('span', 'hud-goal-text', goal.text));
+    goalEl.appendChild(row);
+    ui.appendChild(goalEl);
+  };
+  screens.hideGoal = function () {
+    if (goalEl && goalEl.parentNode) goalEl.parentNode.removeChild(goalEl);
+    goalEl = null;
   };
 
   screens.hideHUD = function () {
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
     hud = null;
-    hudStars = null;
     hudCar = null;
     hudPlace = hudTurbo = null;
     placeShown = 0;
@@ -567,6 +579,7 @@
     s.appendChild(el('h2', 'title', '🏆 Перемога!'));
     const got = el('div', 'finish-got');
     got.appendChild(el('div', 'finish-stars', '⭐ ' + (data.stars || 0)));
+    if (data.word) got.appendChild(el('div', 'finish-word', data.word[1] + ' ' + data.word[0]));
     root.audio.speak(SAY.win);
     if (data.sticker) {
       const st = el('div', 'sticker');

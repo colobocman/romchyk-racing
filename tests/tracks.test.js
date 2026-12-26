@@ -92,23 +92,25 @@ check('bgBoats: sea only',
 // --- видимість воріт: головна вимога гри — букву/цифру на дорозі ВИДНО ---
 // Старі пагорби мали нахил понад 1.0 (дорога ставала стіною) і ховали ворота.
 tracks.TRACKS.forEach(function (t) {
-  const built = road.buildTrack(t);
+  const built = road.buildTrack({ layout: t.layout.concat(t.layout) }); // у грі траса йде двічі поспіль
   const maxSlope = Math.max.apply(null, built.segments.map(function (s) {
     return Math.abs(s.p2.world.y - s.p1.world.y) / road.SEG_LEN;
   }));
   check(t.id + ': нахил дороги не більший за 0.45 (зараз ' + maxSlope.toFixed(2) + ')', maxSlope <= 0.45);
 
-  const gates = events.plan(built.length, {}, function () { return 0.5; })
-    .filter(function (e) { return e.type === 'gate'; });
-  gates.forEach(function (g) {
+  [3, 4, 6].forEach(function (n) { events.plan(built.length, n, 'train').forEach(function (g) {
+    const z = events.clearSpot(built.segments, g);
+    check(t.id + ': поруч є видне місце', Math.abs(z - g.z) <= 24 * road.SEG_LEN);
+    g.z = z;
+    if (g.type !== 'gate') return;
     let clear = true;
-    // Останні 30 сегментів під'їзду (~3 с) табличка не ховається за пагорбом.
-    for (let d = 30; d >= 5; d--) {
+    // Останні 34 сегменти під'їзду (~2,5 с) табличка не ховається за пагорбом.
+    for (let d = 34; d >= 5; d--) {
       const camZ = Math.max(0, g.z - d * road.SEG_LEN);
       if (!road.sightClear(built.segments, camZ, g.z, events.SIGN_BOTTOM)) clear = false;
     }
     check(t.id + ': ворота ' + (g.z / built.length).toFixed(2) + ' видно весь під\'їзд', clear);
-  });
+  }); });
 });
 
 check('next: наступна траса по колу', tracks.TRACKS.map(function (t) { return tracks.next(t).id; }).join() === 'sea,city,winter,night,space,mountains');

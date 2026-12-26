@@ -210,6 +210,9 @@
     } else if (name === 'turbo') {
       noiseBurst(0.7, 0.12);
       tone({ from: 120, to: 520, dur: 0.6, type: 'sawtooth', vol: 0.07 });
+    } else if (name === 'pad') {      // стрілка-прискорювач
+      noiseBurst(0.35, 0.08);
+      tone({ from: 260, to: 900, dur: 0.28, type: 'triangle', vol: 0.14 });
     } else if (name === 'jump') {     // «боїнг» і свист угору
       tone({ from: 190, to: 760, dur: 0.45, type: 'triangle', vol: 0.2 });
       tone({ from: 380, to: 1500, dur: 0.6, vol: 0.05, at: 0.05 });
@@ -299,8 +302,8 @@
     }
     m = /^((?:Проїдь через|Це) (?:цифр[ау]|число)) (\d+)([!.])/.exec(text);
     if (m) return [m[1], m[2] + '!', m[3] === '!' ? m[2] + '!' : 'Наступного разу вийде!'];
-    m = /^(Скільки буде) (\d+ (?:плюс|мінус)) (\d+\?)$/.exec(text);
-    if (m) return [m[1], m[2], m[3]];
+    m = /^(Скільки буде) ((?:\d+ (?:плюс|мінус) )+)(\d+\?)$/.exec(text); // два числа або три
+    if (m) return [m[1]].concat(m[2].match(/\d+ \S+/g), m[3]);
     return [text];
   };
 
@@ -327,6 +330,14 @@
     }
     return clips[id];
   }
+
+  // Чим замінити фразу, поки її не начитано.
+  const SPARE = { 'Якої літери бракує?': 'Склади слово!' };
+
+  // Чи є запис цієї фрази.
+  audio.has = function (key) {
+    return !!((root.voiceData || {})[key] || (root.voiceMore || {})[key]);
+  };
 
   function stopVoice() {
     voiceRun++;
@@ -359,6 +370,7 @@
   audio.speak = function (text, queue) {
     if (muted || !ctx) return;
     if (!root.voiceData) { speakWhenLoaded(text); return; }
+    if (!audio.has(text) && SPARE[text]) text = SPARE[text];
     if (!queue) stopVoice();
     const run = voiceRun;
     const parts = audio.voiceParts(text);

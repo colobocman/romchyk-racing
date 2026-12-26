@@ -1,4 +1,4 @@
-// Доріжки зірок і трампліни: є чим зайнятись щонайрідше раз на 3 с, біля воріт іграшок немає.
+// Доріжки зірок і трампліни: є чим зайнятись щонайрідше раз на 4 с, але й не частіше ніж раз на секунду; біля воріт іграшок немає.
 const { check, done } = require('./t.js');
 const road = require('../js/road.js');
 const race = require('../js/race.js');
@@ -11,7 +11,7 @@ const CHAR = sprites.CHARACTERS[0];
 function make(trackDef) {
   return race.create({
     canvas: { width: 800, height: 600, getContext: function () { return null; } },
-    trackDef: trackDef, playerChar: CHAR, carDef: sprites.CAR_TYPES[0],
+    trackDef: trackDef, rounds: 2, playerChar: CHAR, carDef: sprites.CAR_TYPES[0],
     opponents: [1, 2, 3].map(function (i) { return { charDef: CHAR, carDef: sprites.CAR_TYPES[i] }; })
   });
 }
@@ -19,20 +19,22 @@ const noop = function () {};
 const UI = { showTask: noop, markWrong: noop, markCorrect: noop, hideTask: noop, updateHUD: noop };
 
 tracks.TRACKS.forEach(function (def) {
-  let worst = 0, nearGate = 99, nearStop = 99, ramps = 99, onCone = 0, jumpy = 0, stars = 0;
+  let worst = 0, nearGate = 99, nearStop = 99, ramps = 99, pads = 99, cones = 0, close = 99, jumpy = 0, stars = 0;
   for (let k = 0; k < 40; k++) {
     const r = make(def);
-    const ctrl = events.createController(r, learning.createProgress(), UI, Math.random);
+    const p = learning.createProgress();
+    p.races = k; // усі місії: від трьох воріт до шести
+    const ctrl = events.createController(r, p, UI, Math.random);
     const at = [];
-    const cones = [];
     r.segments.forEach(function (seg) {
       seg.sprites.forEach(function (s) {
-        if (s.type === 'star' || s.type === 'ramp') at.push({ i: seg.index, s: s });
-        if (s.key === '🚧') cones.push({ i: seg.index, x: s.offset });
+        if (s.type === 'star' || s.type === 'ramp' || s.type === 'pad' || s.key === '🚧') at.push({ i: seg.index, s: s });
       });
     });
     stars += at.filter(function (a) { return a.s.type === 'star'; }).length;
     ramps = Math.min(ramps, at.filter(function (a) { return a.s.type === 'ramp'; }).length);
+    pads = Math.min(pads, r.pads.length);
+    cones = Math.max(cones, at.filter(function (a) { return a.s.key === '🚧'; }).length);
     ctrl.events.forEach(function (ev) {
       const e = ev.z / road.SEG_LEN;
       at.forEach(function (a) {
@@ -40,26 +42,24 @@ tracks.TRACKS.forEach(function (def) {
         if (ev.type === 'gate') nearGate = Math.min(nearGate, e - a.i); else nearStop = Math.min(nearStop, e - a.i);
       });
     });
-    at.forEach(function (a) {
-      if (a.s.h) return; // зірки в повітрі конусам не заважають
-      cones.forEach(function (c) { if (Math.abs(c.i - a.i) <= 2 && Math.abs(c.x - a.s.offset) < 0.4) onCone++; });
-    });
     for (let i = 1; i < at.length; i++) {
       const di = at[i].i - at[i - 1].i;
-      if (di <= 3 && !at[i].s.h && Math.abs(at[i].s.offset - at[i - 1].s.offset) > 0.45) jumpy++;
+      if (at[i].s.line !== at[i - 1].s.line && !at[i].s.h && di > 0) close = Math.min(close, di);
+      if (di > 0 && di <= 3 && !at[i].s.h && Math.abs(at[i].s.offset - at[i - 1].s.offset) > 0.45) jumpy++;
     }
     const last = r.length / road.SEG_LEN;
     const marks = at.map(function (a) { return a.i; }).concat(ctrl.events.map(function (e) { return e.z / road.SEG_LEN; }), 5, last)
       .sort(function (a, b) { return a - b; });
-    for (let i = 1; i < marks.length; i++) worst = Math.max(worst, (marks[i] - marks[i - 1]) / 12);
+    for (let i = 1; i < marks.length; i++) worst = Math.max(worst, (marks[i] - marks[i - 1]) / 20);
   }
-  check(def.name + ': діло щонайрідше раз на 3 с (' + worst.toFixed(1) + ' с)', worst <= 3);
-  check(def.name + ': перед воротами вільно (' + nearGate.toFixed(0) + ' сегм.)', nearGate >= 18);
-  check(def.name + ': перед зупинкою вільно (' + nearStop.toFixed(0) + ' сегм.)', nearStop >= 15);
+  check(def.name + ': діло щонайрідше раз на 4 с (' + worst.toFixed(1) + ' с)', worst <= 4);
+  check(def.name + ': перед воротами вільно (' + nearGate.toFixed(0) + ' сегм.)', nearGate >= 34);
+  check(def.name + ': перед зупинкою вільно (' + nearStop.toFixed(0) + ' сегм.)', nearStop >= 27);
   check(def.name + ': щонайменше 2 трампліни', ramps >= 2);
-  check(def.name + ': зірки й трампліни не на конусах', onCone === 0);
+  check(def.name + ': прискорювачі є (' + pads + '), конусів небагато (' + cones + ')', pads >= 5 && cones <= 6);
+  check(def.name + ': між іграшками вільна дорога (' + close + ' сегм.)', close >= 16);
   check(def.name + ': доріжка без різких стрибків', jumpy === 0);
-  check(def.name + ': зірок у середньому ' + Math.round(stars / 40), stars / 40 >= 25);
+  check(def.name + ': зірок у середньому ' + Math.round(stars / 40), stars / 40 >= 20);
 });
 
 // --- збирання зірок ---
@@ -76,24 +76,37 @@ tracks.TRACKS.forEach(function (def) {
   check('зірка збоку лишається', r.segments[14].sprites[0].got !== true);
 })();
 
+// --- прискорювач ---
+(function () {
+  [[0.5, true], [-0.5, false]].forEach(function (c) {
+    const r = make(tracks.TRACKS[2]);
+    r.opponents = [];
+    r.segments.forEach(function (s) { s.sprites = []; });
+    r.addPad(60, 0.5);
+    let top = 0;
+    for (let i = 0; i < 400; i++) { r.playerX = c[0]; r.update(1 / 60); top = Math.max(top, r.speed); }
+    check('прискорювач ' + (c[1] ? 'розганяє' : 'повз — звичайна швидкість'), (top > race.MAX_SPEED) === c[1]);
+  });
+})();
+
 // --- трамплін ---
 function jumpAt(x, fps) {
   const r = make(tracks.TRACKS[2]);
   r.opponents = [];
   r.segments.forEach(function (s) { s.sprites = []; });
   r.addRamp(30, 0);
-  r.segments[36].sprites.push({ type: 'star', offset: 0, h: 480, line: { size: 1, got: 0 } });
-  r.segments[37].sprites.push({ key: '🚧', offset: 0, scale: 1 });
+  r.segments[42].sprites.push({ type: 'star', offset: 0, h: 480, line: { size: 1, got: 0 } });
+  r.segments[45].sprites.push({ key: '🚧', offset: 0, scale: 1 });
   let top = 0, sec = 0, stars = 0;
   r.onStar = function () { stars++; };
   r.playerX = x;
-  for (let i = 0; i < 60 * fps && r.carZ() < 60 * road.SEG_LEN; i++) {
+  for (let i = 0; i < 60 * fps && r.carZ() < 80 * road.SEG_LEN; i++) {
     r.playerX = x;
     r.update(1 / fps);
     top = Math.max(top, r.lift);
     if (r.lift > 0) sec += 1 / fps;
   }
-  return { top: top, sec: sec, stars: stars, cone: r.segments[37].sprites[0].hit === true, landed: r.lift === 0 };
+  return { top: top, sec: sec, stars: stars, cone: r.segments[45].sprites[0].hit === true, landed: r.lift === 0 };
 }
 [30, 60].forEach(function (fps) {
   const j = jumpAt(0, fps);

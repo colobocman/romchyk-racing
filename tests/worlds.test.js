@@ -46,7 +46,7 @@ own.forEach(function (def) {
   }));
   const cv = canvas(800, 600);
   const r = race.create({
-    canvas: cv, trackDef: def, playerChar: sprites.CHARACTERS[0], carDef: sprites.CAR_TYPES[0],
+    canvas: cv, trackDef: def, rounds: 2, playerChar: sprites.CHARACTERS[0], carDef: sprites.CAR_TYPES[0],
     opponents: [1, 2, 3].map(function (i) { return { charDef: sprites.CHARACTERS[i], carDef: sprites.CAR_TYPES[i] }; })
   });
   let onRoad = 0;
@@ -69,7 +69,7 @@ own.forEach(function (def) {
     if (r.stopScene && o.t < 3) atStop++;
     if (o.show === 'sled' && Math.abs(o.x) < 1.15) side = false;
     // НЛО не висить перед близькими воротами.
-    if (o.show === 'ufo' && o.t < 4.4 && r.segments.slice(Math.floor(r.carZ() / road.SEG_LEN) + 1, Math.floor(r.carZ() / road.SEG_LEN) + 23)
+    if (o.show === 'ufo' && o.t < 4.4 && r.segments.slice(Math.floor(r.carZ() / road.SEG_LEN) + 1, Math.floor(r.carZ() / road.SEG_LEN) + 40)
       .some(function (s) { return s.sprites.some(function (p) { return p.type === 'sign'; }); })) covered++;
     if (o.seen && o.t > 1.5 && !tapped) {
       const x = o.seen.x / cv.width, y = o.seen.y / cv.height;
@@ -79,7 +79,7 @@ own.forEach(function (def) {
     }
   }
   check(def.id + ': доїхали до фінішу', r.state === 'finished');
-  check(def.id + ': сюрприз з\'являється тричі (' + shows + ')', shows === 3);
+  check(def.id + ': сюрприз з\'являється двічі (' + shows + ')', shows === 2);
   check(def.id + ': дотик по ньому працює, а в небі — не чіпає керма', tapped === 1 && sky);
   check(def.id + ': не заважає на зупинці, не закриває воріт, не виїжджає на дорогу', atStop === 0 && covered === 0 && side);
   check(def.id + ': save === restore', cv.getContext().calls.save === cv.getContext().calls.restore);

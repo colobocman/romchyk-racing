@@ -9,7 +9,7 @@ function seqRng(values) {
 
 // --- createProgress і константи ---
 const p1 = learning.createProgress();
-check('createProgress: v = 1', p1.v === 1);
+check('createProgress: v = 2', p1.v === 2);
 check('createProgress: letters 0/0', p1.letters.level === 0 && p1.letters.streak === 0);
 check('createProgress: numbers 0/0', p1.numbers.level === 0 && p1.numbers.streak === 0);
 check('createProgress: math 0/0', p1.math.level === 0 && p1.math.streak === 0);
@@ -19,7 +19,7 @@ check('16 найуживаніших літер попереду', learning.LETT
 
 // --- місії та завдання: сотні випадків на кожному рівні ---
 const one = (t) => t.options.filter((o) => o.correct).length === 1;
-const uniq = (t) => new Set(t.options.map((o) => o.text)).size === t.options.length && t.options.length === 3;
+const uniq = (t) => new Set(t.options.map((o) => o.text)).size === t.options.length && (t.options.length === 3 || t.options.length === 2);
 const value = (x) => x.split('+').reduce((sum, y) => sum + y.split('−').reduce((m, z, i) => i ? m - Number(z) : Number(z), 0), 0);
 function sumOk(t) {
   const parts = t.prompt.replace(' = ?', '').replace('?', learning.rightOf(t)).split('=');
@@ -32,29 +32,38 @@ for (let level = 0; level <= 5; level++) {
     const p = learning.createProgress();
     p.races = races; p.math.level = p.numbers.level = level; p.letters.level = Math.min(3, level);
     const m = learning.makeMission(p);
-    ok = ok && m.tasks.length === 6 && m.tasks.every((t) => one(t) && uniq(t));
+    ok = ok && m.tasks.length >= 3 && m.tasks.length <= 6 && new Set(m.tasks.map((t) => t.kind)).size === 1 && m.tasks.every((t) => one(t) && uniq(t));
     if (m.kind === 'word') ok = ok && m.tasks.filter((t) => t.slot !== undefined).map(learning.rightOf).join('') === m.word[0];
     if (m.kind === 'steps') {
       const row = m.slots.slice();
       m.tasks.forEach((t) => { if (t.slot !== undefined) row[t.slot] = learning.rightOf(t); });
-      ok = ok && row.every((v, i) => v >= 1 && v <= 50 && (!i || v - row[i - 1] === m.step)) && m.slots[0] && m.slots[1] && !m.slots[2];
+      ok = ok && row.length >= 5 && row.every((v, i) => v >= 1 && v <= 50 && (!i || v - row[i - 1] === m.step)) && m.slots[0] && m.slots[1] && !m.slots[2];
       big = Math.max(big, Math.max(...row));
     }
-    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= 20; if (t.word) ok = ok && missingOk(t); });
+    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= (level < 5 ? 10 : 13) && t.prompt.match(/\d+/g).every((n) => n <= (level < 5 ? 10 : 13)) && (level >= 3 || t.prompt.split(/[+−]/).length === 2); if (t.word) ok = ok && missingOk(t); });
     ['train', 'police', 'roadwork'].forEach((c) => {
       const t = learning.makeStopTask(p, c);
       ok = ok && one(t) && uniq(t);
-      if (t.kind === 'count') ok = ok && Number(learning.rightOf(t)) === t.visual.count + t.more && t.visual.count >= 4 && t.visual.count <= 10 && (c === 'train') === (t.visual.emoji === '🚃');
+      if (t.kind === 'count') ok = ok && Number(learning.rightOf(t)) === t.visual.count + t.more && t.visual.count >= 3 && learning.rightOf(t) <= 10 && t.visual.count <= 10 && (c === 'train') === (t.visual.emoji === '🚃');
       if (t.kind === 'math') ok = ok && sumOk(t);
       if (c === 'police') ok = ok && missingOk(t);
     });
   }
   check('місії рівня ' + level + ': усе розв’язне й одна відповідь', ok);
-  check('ряди чисел рівня ' + level + ' сягають далі десяти', big > 10 && big <= 50);
+  check('ряди чисел рівня ' + level + ': до десяти, лише на останньому трохи далі (' + big + ')', level < 4 ? big <= 10 : level === 4 ? big <= 13 : big > 10 && big <= 25);
 }
-check('місії чергуються', [0, 1, 2, 3, 4].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).kind).join() === 'word,steps,missing,sums,word');
+check('місії чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).kind).join() === 'word,sums,word,missing,word,steps,word');
+const wordAt = (n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).word[0];
+check('перші слова: тато, мама, баба, ромчик', [0, 2, 4, 6].map(wordAt).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
+check('слова на 3–4 літери, довший лише РОМЧИК', learning.WORDS.every((w) => w[0] === 'РОМЧИК' || (w[0].length >= 3 && w[0].length <= 4)));
+check('спершу слово видно блідим, далі ні', learning.makeMission(learning.createProgress()).ghost.join('') === 'ТАТО' && learning.makeMission(Object.assign(learning.createProgress(), { letters: { level: 1, streak: 0 } })).ghost === null);
+const v1 = learning.deserialize('{"v":1,"letters":{"level":3,"streak":1},"numbers":{"level":5,"streak":0},"math":{"level":5,"streak":0},"stars":80,"cars":["moto"],"stickers":[],"races":9}');
+check('після попередніх правил: зірки й рівень на місці, навчання з простого', v1.races === 9 && v1.stars === 80 && v1.math.level === 0 && v1.letters.level === 0 && learning.makeMission(v1).word[0] === 'ТАТО');
+v1.races++;
+check('далі місії йдуть за порядком і після перезавантаження', learning.makeMission(learning.deserialize(learning.serialize(v1))).kind === 'sums');
+["Порахуй", "Склади слово", "Знайди літеру", "Що йде далі?"].forEach((t) => check('картка перед стартом: ' + t, [0, 1, 3, 5].some((n) => { const g = learning.goal(learning.makeMission(Object.assign(learning.createProgress(), { races: n }))); return g.title === t && g.text; })));
 const bar = learning.makeMission(learning.createProgress());
-check('смужка місії: клітинки й картинка', learning.missionBar(bar, bar.tasks[0]).slots.length === bar.word[0].length && learning.missionBar(bar, bar.tasks[0]).pic === bar.word[1] && learning.missionBar(bar, bar.tasks[5]).text);
+check('смужка місії: клітинки й картинка', learning.missionBar(bar, bar.tasks[0]).slots.length === bar.word[0].length && learning.missionBar(bar, bar.tasks[0]).pic === bar.word[1] && !learning.missionBar(bar, null).text);
 
 // --- applyAnswer: адаптивність ---
 const p4 = learning.createProgress();
@@ -62,10 +71,11 @@ learning.applyAnswer(p4, 'letters', true);
 check('applyAnswer: перша правильна -> streak 1', p4.letters.streak === 1);
 learning.applyAnswer(p4, 'letters', true);
 learning.applyAnswer(p4, 'letters', true);
-check('applyAnswer: 3 поспіль -> рівень 1', p4.letters.level === 1);
+learning.applyAnswer(p4, 'letters', true);
+check('applyAnswer: 4 поспіль -> рівень 1', p4.letters.level === 1);
 check('applyAnswer: streak скинуто після підйому', p4.letters.streak === 0);
 p4.letters.level = learning.MAX_LEVEL.letters;
-p4.letters.streak = 2;
+p4.letters.streak = 3;
 learning.applyAnswer(p4, 'letters', true);
 check('applyAnswer: рівень не вище MAX_LEVEL', p4.letters.level === 3);
 check('applyAnswer: streak скинуто на стелі', p4.letters.streak === 0);
@@ -114,7 +124,7 @@ check('deserialize: null -> дефолт', learning.deserialize(null).stars === 
 check('deserialize: зіпсований JSON -> дефолт', learning.deserialize('{oops').letters.level === 0);
 const partial = learning.deserialize('{"stars": 5}');
 check('deserialize: часткові дані merge з дефолтами', partial.stars === 5 && partial.numbers.level === 0 && Array.isArray(partial.stickers));
-check('deserialize: level клемп до MAX', learning.deserialize('{"letters":{"level":99,"streak":0}}').letters.level === 3);
+check('deserialize: level клемп до MAX', learning.deserialize('{"v":2,"letters":{"level":99,"streak":0}}').letters.level === 3);
 
 // --- фініш: машина для наступного рівня ---
 const gar = learning.createProgress();
@@ -131,7 +141,7 @@ check('рахує гонки', gar.races === 16);
 const gar2 = learning.deserialize(learning.serialize(gar));
 check('гараж і рівень переживають перезавантаження', gar2.cars.join() === 'moto,police,fire,tractor' && gar2.stickers.length === 12 && gar2.races === 16);
 const old = learning.deserialize('{"v":1,"letters":{"level":2,"streak":1},"numbers":{"level":1,"streak":0},"math":{"level":0,"streak":0},"stars":57,"stickers":["race","jeep","taxi"]}');
-check('старий прогрес: зірки, рівні й наліпки на місці, гараж порожній', old.stars === 57 && old.letters.level === 2 && old.stickers.length === 3 && old.cars.length === 0);
+check('старий прогрес: зірки, рівні й наліпки на місці, навчання з простого, гараж порожній', old.stars === 57 && old.letters.level === 0 && old.stickers.length === 3 && old.cars.length === 0);
 check('старий прогрес: гонки пораховано з подарунків', old.races === 3 && learning.deserialize('{"cars":["moto","police"],"stickers":["race"],"races":"x"}').races === 3);
 check('старий гравець теж дістає мотоцикл першим', learning.awardGift(old, 'race').car === 'moto');
 check('чужі й повторні id у гаражі відкидаються', learning.deserialize('{"cars":["moto","ufo","moto",5]}').cars.join() === 'moto');
@@ -143,7 +153,7 @@ check('усе зібрано: машина є й далі, наліпки нем
 // --- merge: дві вкладки ---
 const mine = learning.createProgress(); mine.stars = 4; mine.stickers = ['race'];
 const kept = mine.letters;
-learning.merge(mine, '{"v":1,"letters":{"level":5,"streak":1},"stars":900,"races":40,"cars":["moto","police"],"stickers":["jeep"]}');
+learning.merge(mine, '{"v":2,"letters":{"level":5,"streak":1},"stars":900,"races":40,"cars":["moto","police"],"stickers":["jeep"]}');
 check('злиття: нічого не губиться', mine.races === 40 && mine.stars === 900 && mine.cars.join() === 'moto,police' && mine.stickers.join() === 'race,jeep' && mine.letters.level === 3);
 check('злиття: об’єкт той самий', mine.letters === kept);
 learning.merge(mine, null);

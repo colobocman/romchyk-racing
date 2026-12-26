@@ -33,7 +33,7 @@ function makeRace(shortTrack, layout) {
   });
 }
 
-check('MAX_SPEED = SEG_LEN * 12', race.MAX_SPEED === road.SEG_LEN * 12);
+check('MAX_SPEED = SEG_LEN * 20', race.MAX_SPEED === road.SEG_LEN * 20);
 check('rubberBand: рівні позиції -> base', race.rubberBand(0, 0, 100) === 100);
 check('rubberBand: далеко позаду -> 0.6*base', race.rubberBand(0, 100000, 100) === 60);
 check('rubberBand: далеко попереду -> 1.15*base', Math.abs(race.rubberBand(100000, 0, 100) - 115) < 1e-9);
@@ -54,7 +54,7 @@ check('shortTrack обрізає 300 -> ~80+ сегментів', rs.length === 
 
 const r2 = makeRace(false);
 r2.update(1);
-check('авто-газ: ACCEL за секунду і рух', r2.speed === race.MAX_SPEED / 3 && r2.playerZ === race.MAX_SPEED / 3);
+check('авто-газ: ACCEL за секунду і рух', r2.speed === race.MAX_SPEED / 2 && r2.playerZ === race.MAX_SPEED / 2);
 r2.update(1); r2.update(1); r2.update(1);
 check('швидкість не перевищує MAX_SPEED', r2.speed === race.MAX_SPEED);
 
@@ -87,7 +87,7 @@ const cone = { key: '🚧', offset: 0, scale: 1 };
 r7.segments[Math.floor(r7.carZ() / road.SEG_LEN)].sprites = [cone]; // саме під машиною, а не під камерою
 r7.speed = 1000;
 r7.update(0.016);
-check('конус: speed *= 0.3', r7.speed < 400);
+check('конус: speed *= 0.6', r7.speed < 700);
 check('конус: відскок playerX', Math.abs(r7.playerX - 0.3) < 1e-9);
 const afterHit = r7.speed;
 r7.update(0.016);
@@ -137,47 +137,15 @@ r11.confetti();
 r11.update(0.1);
 check('confetti не ламає update', r11.state === 'running');
 
-// Конуси НА дорозі: кожна повна траса має м'які перешкоди зі |offset| < 1,
-// досяжні для зіткнення і подалі від запланованих воріт та зупинок.
-for (let ti = 0; ti < tracks.TRACKS.length; ti++) {
-  const trackDef = tracks.TRACKS[ti];
-  const rc = race.create({
-    canvas: { width: 800, height: 600, getContext: function () { return null; } },
-    trackDef: trackDef, playerChar: CHAR, carDef: CAR, opponents: []
-  });
-  const coneSegs = [];
-  let reachable = true;
-  for (let i = 0; i < rc.segments.length; i++) {
-    const sps = rc.segments[i].sprites;
-    for (let j = 0; j < sps.length; j++) {
-      if (sps[j].key === '🚧' && Math.abs(sps[j].offset) < 1) {
-        coneSegs.push(i);
-        if (Math.abs(sps[j].offset) > 0.7) reachable = false;
-      }
-    }
-  }
-  check(trackDef.name + ': є конуси на дорозі (|offset| < 1)', coneSegs.length >= 3);
-  check(trackDef.name + ': конуси досяжні (|offset| <= 0.7)', reachable);
-  const evs = events.plan(rc.length, {});
-  const farFromEvents = coneSegs.every(function (i) {
-    const z = i * road.SEG_LEN;
-    return evs.every(function (ev) { return Math.abs(ev.z - z) >= 10 * road.SEG_LEN; });
-  });
-  check(trackDef.name + ': конуси подалі від воріт і зупинок', farFromEvents);
-}
-
-// Конус, поставлений placeCones, реально спрацьовує при наїзді.
-const rHit = race.create({
-  canvas: { width: 800, height: 600, getContext: function () { return null; } },
-  trackDef: fakeTrack([['straight', 40]]), playerChar: CHAR, carDef: CAR, opponents: []
-});
-const firstConeIdx = Math.floor(race.CONE_FRACS[0] * rHit.length / road.SEG_LEN);
-const firstCone = rHit.segments[firstConeIdx].sprites.filter(function (sp) { return sp.key === '🚧'; })[0];
-rHit.playerZ = firstConeIdx * road.SEG_LEN - road.CAR_DZ;
-rHit.playerX = firstCone.offset;
+// Конус від подій: збивається, трохи гальмує, але не зупиняє.
+const rHit = makeRace(false, [['straight', 40]]);
+rHit.addCone(40, 0.5);
+rHit.playerZ = 40 * road.SEG_LEN - road.CAR_DZ;
+rHit.playerX = 0.5;
 rHit.speed = 1000;
 rHit.update(0.001);
-check('конус із placeCones сповільнює гравця', firstCone.hit === true && rHit.speed < 400);
+check('конус сповільнює гравця, але не зупиняє', rHit.segments[40].sprites.some(function (s) { return s.hit; }) && rHit.speed < 700 && rHit.speed > 500);
+check('дві половини траси', race.create({ canvas: null, trackDef: fakeTrack(), rounds: 2, playerChar: CHAR, carDef: CAR }).length === 240 * road.SEG_LEN);
 
 // Турбо за правильну відповідь і повільніший під'їзд до воріт.
 const rb = makeRace(false, [['straight', 200]]);
@@ -202,7 +170,7 @@ check('кермо ліворуч -> steer < 0', rt.steer < 0);
 tracks.TRACKS.forEach(function (trackDef) {
   const rw = race.create({
     canvas: { width: 800, height: 600, getContext: function () { return null; } },
-    trackDef: trackDef, playerChar: CHAR, carDef: CAR,
+    trackDef: trackDef, rounds: 2, playerChar: CHAR, carDef: CAR,
     opponents: [0, 1, 2].map(function () { return { charDef: CHAR, carDef: CAR }; })
   });
   let g = 0;
@@ -277,13 +245,5 @@ for (let i = 0; i < 80; i++) { re.update(0.05); if (re.escort) near = Math.min(n
 check('супровід: тримається попереду (' + Math.round(near) + ')', re.escort !== null && near > 500);
 for (let i = 0; i < 300; i++) re.update(0.05);
 check('супровід: потім їде геть', re.escort === null);
-
-// На кожній справжній трасі сцену видно з місця зупинки.
-tracks.TRACKS.forEach(function (def) {
-  const b = road.buildTrack(def);
-  events.plan(b.length, {}).filter(function (e) { return e.type !== 'gate'; }).forEach(function (e) {
-    check(def.name + ': сцену на ' + e.z + ' не ховає пагорб', road.sightClear(b.segments, e.z - road.STOP_GAP - road.CAR_DZ, e.z, 0));
-  });
-});
 
 done();

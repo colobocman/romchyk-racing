@@ -698,8 +698,6 @@
   };
 
   // --- Живий світ однієї гонки -----------------------------------------------
-  // Де з'являється сюрприз (частка траси): одразу за воротами, коли читати нічого.
-  worlds.SURPRISE_FRACS = [0.128, 0.41, 0.89];
   const SHOW_SEC = { sled: 6, star: 3, ufo: 5.5 };
   const LEAVE = { sled: 4.2, ufo: 4.4 }; // з цієї миті мчить геть
   const KIND = { winter: 'sled', night: 'star', space: 'ufo' };
@@ -708,7 +706,8 @@
   worlds.create = function (trackDef, r) {
     const land = LANDS[trackDef.world];
     if (!land) return null;
-    const w = { show: null, whole: !!land.whole };
+    const w = { show: null, whole: !!land.whole,
+      at: [] }; // де з'являються сюрпризи: події ставлять їх одразу за ворота, коли читати нічого
     let layers = null;
     let next = 0;
 
@@ -747,15 +746,14 @@
         }
         return;
       }
-      if (r.state !== 'running' || r.stopScene || next >= worlds.SURPRISE_FRACS.length) return;
-      if (carZ < worlds.SURPRISE_FRACS[next] * r.length) return;
+      if (r.state !== 'running' || r.stopScene || next >= w.at.length || carZ < w.at[next]) return;
       next++;
       w.show = { show: KIND[trackDef.world], t: 0, joy: 0, side: next % 2 ? -1 : 1, z: carZ - 5000, x: 9, lift: 0, seen: null };
     };
 
-    function signAhead(carZ) { // чи є ворота ближче за 24 сегменти
+    function signAhead(carZ) { // чи є ворота ближче за 45 сегментів
       const from = Math.floor(carZ / SEG_LEN);
-      for (let i = from; i < Math.min(from + 24, r.segments.length); i++) {
+      for (let i = from; i < Math.min(from + 45, r.segments.length); i++) {
         if (r.segments[i].sprites.some(function (s) { return s.type === 'sign'; })) return true;
       }
       return false;

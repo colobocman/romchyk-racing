@@ -14,38 +14,12 @@ function makeRng(seed) {
 
 // --- events.plan ---
 const L = 500 * road.SEG_LEN; // 100000 — типова довжина траси
-const progress = learning.createProgress();
-const plan = events.plan(L, progress, makeRng(1));
-
-check('plan: 9 подій', plan.length === 9);
-check('plan: 6 воріт', plan.filter(e => e.type === 'gate').length === 6);
-check('plan: рівно один train', plan.filter(e => e.type === 'train').length === 1);
-check('plan: рівно один police', plan.filter(e => e.type === 'police').length === 1);
-check('plan: рівно один roadwork', plan.filter(e => e.type === 'roadwork').length === 1);
-check('plan: відсортовано за z', plan.every((e, i) => i === 0 || plan[i - 1].z <= e.z));
-check('plan: task=null, done=false', plan.every(e => e.task === null && e.done === false));
-check('plan: всі z в межах траси', plan.every(e => e.z > 0 && e.z < L));
-
-function minGateStopDist(evs) {
-  let min = Infinity;
-  const gates = evs.filter(e => e.type === 'gate');
-  const stops = evs.filter(e => e.type !== 'gate');
-  gates.forEach(g => stops.forEach(s => { min = Math.min(min, Math.abs(g.z - s.z)); }));
-  return min;
+for (let n = 3; n <= 6; n++) {
+  const plan = events.plan(L, n, 'police');
+  check('plan ' + n + ': стільки воріт, скільки завдань, і одна зупинка', plan.filter(e => e.type === 'gate').length === n && plan.filter(e => e.type === 'police').length === 1 && plan.length === n + 1);
+  check('plan ' + n + ': зупинка не перша й не остання', plan[0].type === 'gate' && plan[n].type === 'gate');
+  check('plan ' + n + ': між подіями є де розігнатись', plan.every((e, i) => e.z > 0 && e.z < L && e.task === null && !e.done && (!i || e.z - plan[i - 1].z >= 60 * road.SEG_LEN)));
 }
-check('plan: ворота не ближче 20 сегментів до зупинок',
-  minGateStopDist(plan) >= 20 * road.SEG_LEN);
-
-// Коротша траса (300 сегментів): ворота на 0.55 конфліктують із зупинкою на 0.6
-// (|33000-36000| < 4000) і мають зсунутися на -20 сегментів.
-const plan2 = events.plan(300 * road.SEG_LEN, progress, makeRng(2));
-check('plan: зсув воріт на короткій трасі', minGateStopDist(plan2) >= 20 * road.SEG_LEN);
-check('plan: після зсуву відсортовано', plan2.every((e, i) => i === 0 || plan2[i - 1].z <= e.z));
-
-const order = seed => events.plan(L, progress, makeRng(seed))
-  .filter(e => e.type !== 'gate').map(e => e.type).join(',');
-const orders = new Set([order(1), order(2), order(3), order(4), order(5), order(6), order(7)]);
-check('plan: порядок зупинок залежить від rng', orders.size > 1);
 
 // --- events.gateChoice ---
 check('gateChoice: ліва з двох', events.gateChoice([-0.45, 0.45], -1) === 0);
@@ -87,7 +61,7 @@ const prg = learning.createProgress();
 const ctrl = events.createController(r, prg, ui, makeRng(5));
 
 check('controller: повісився на onTick', typeof r.onTick === 'function');
-check('controller: план створено', ctrl.events.length === 9);
+check('controller: план створено', ctrl.events.length === 5);
 
 // Ворота: перші на z = 0.12*60000 = 7200; вже за 40 сегментів (8000) від старту.
 const gate1 = ctrl.events.filter(e => e.type === 'gate')[0];
@@ -110,9 +84,9 @@ r.playerX = gate1.laneXs[gCorrect];
 r.playerZ = gate1.z;
 r.onTick(r, 0.016);
 check('gate: правильний проїзд дає зірочку', prg.stars === 1);
-check('gate: конфеті', r.confettiN === 1);
+check('gate: конфеті бережемо для цілої місії', r.confettiN === 0);
 check('gate: турбо за правильну відповідь', r.boosted > 0);
-check('gate: велика підказка після воріт', ui.toast.good === true && ui.toast.t === String(gate1.task.options[gCorrect].text));
+check('gate: після правильної нічого не спливає поверх дороги', !ui.toast);
 check('gate: HUD оновлено', ui.hud !== null && ui.hud.stars === 1);
 check('gate: подія завершена', gate1.done === true);
 check('gate: відповідь стала в клітинку місії', ctrl.mission.slots[0] === gate1.task.options[gCorrect].text && ui.bar.now === 1);
@@ -169,10 +143,10 @@ check('stop: сцену прибрано', r.stopScene === null);
     const open = c.events.find(e => e.type === 'gate' && e.task && !e.done);
     if (open && ui.bar.now < 0 && ui.bar.text !== open.task.prompt) missing.push(open.z);
   }
-  check('усі 9 подій відбулися', c.events.every(e => e.done));
+  check('усі події відбулися', c.events.every(e => e.done));
   check('поки ворота попереду — підказка на екрані', missing.length === 0);
   check('після проїзду табличок не лишилось', segs.every(s => s.sprites.every(p => p.type !== 'sign')));
-  check('три сцени стоять на своїх сегментах', c.events.filter(e => e.scene).every(e => road.findSegment(segs, e.z).sprites.some(p => p.scene === e.scene)));
+  check('сцена стоїть на своєму сегменті', c.events.filter(e => e.scene).every(e => road.findSegment(segs, e.z).sprites.some(p => p.scene === e.scene)));
 })();
 
 // --- Зупинки кожного типу: лічба вголос, підказки, звільнення дороги ---
@@ -186,7 +160,7 @@ function runStop(type, seed) {
   };
   const rr = Object.assign({}, r, { length: 500 * road.SEG_LEN, segments: segs, playerZ: 0, playerX: 0, state: 'running', stopScene: null, scenes: [],
     pause(z) { this.state = 'paused'; this.stopAt = z; }, sendEscort(z) { log.escort = z; } });
-  const c = events.createController(rr, learning.createProgress(), u, makeRng(seed));
+  const c = events.createController(rr, Object.assign(learning.createProgress(), { races: events.STOPS.indexOf(type) }), u, makeRng(seed));
   c.events = c.events.filter(e => e.type === type);
   const ev = c.events[0];
   rr.playerZ = ev.z - road.STOP_GAP;
