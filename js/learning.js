@@ -55,8 +55,8 @@
   // На ходу спершу дві таблички, далі три.
   function wrongs(level) { return level ? 2 : 1; }
 
-  // Приклади до 10: спершу по два числа, з рівня 3 — по три, і лише на останньому зрідка трохи понад 10.
-  const SUMS = [['plus'], ['plus', 'minus'], ['plus', 'minus', 'minus'], ['three', 'three', 'plus'], ['three', 'minus', 'gap'], ['three', 'mixed', 'gap', 'over']];
+  // Приклади до 10: спершу по два числа, з рівня 3 — по три.
+  const SUMS = [['plus'], ['plus', 'minus'], ['plus', 'minus', 'minus'], ['three', 'three', 'plus'], ['three', 'minus', 'gap'], ['three', 'mixed', 'three', 'gap']];
   learning.makeSum = function (level, rng, wrong) {
     const kind = utils.pick(SUMS[level], rng);
     let nums, signs = ['+'], right, gap = false;
@@ -69,9 +69,6 @@
     } else if (kind === 'mixed') {
       const a = utils.randInt(2, 6, rng), b = utils.randInt(2, 10 - a, rng);
       nums = [a, b, utils.randInt(1, Math.min(4, a + b - 1), rng)]; signs = ['+', '−'];
-    } else if (kind === 'over') {
-      const a = utils.randInt(6, 9, rng);
-      nums = [a, utils.randInt(11 - a, 13 - a, rng)];
     } else {
       const top = level ? 10 : 6, a = utils.randInt(1, top - 1, rng);
       nums = [a, utils.randInt(1, top - a, rng)];
@@ -88,10 +85,11 @@
     };
   };
 
-  // Слово, якому бракує однієї літери. known — скільки слів зі списку вже можна брати.
-  learning.makeMissing = function (level, rng, not, wrong, known) {
-    const list = learning.WORDS.slice(0, known || learning.WORDS.length).filter(function (w) { return w !== not && w[0].length <= 4; });
-    const w = utils.pick(list, rng), at = level ? utils.randInt(0, w[0].length - 1, rng) : 0, right = w[0][at];
+  const SHORT = learning.WORDS.filter(function (w) { return w[0].length <= 4; });
+  // Слово, якому бракує однієї літери. word — саме це слово, інакше випадкове.
+  learning.makeMissing = function (level, rng, not, wrong, word) {
+    const list = SHORT.filter(function (w) { return w !== not; });
+    const w = word || utils.pick(list, rng), at = level ? utils.randInt(0, w[0].length - 1, rng) : 0, right = w[0][at];
     return {
       kind: 'letter', skill: 'letters', word: w, at: at,
       prompt: w[1] + ' ' + w[0].slice(0, at) + '_' + w[0].slice(at + 1),
@@ -118,6 +116,7 @@
   // --- Місія на всю гонку: одне слово, один ряд чисел або чотири приклади. Нічого не змішуємо. ---
   learning.MISSIONS = ['word', 'sums', 'word', 'missing', 'word', 'steps'];
   const TASKS = 4;
+  const GHOSTS = 4; // перші слова (ТАТО, МАМА, БАБА, РОМЧИК) завжди з блідою підказкою
   // Скільки гонок доїхали за нинішніми правилами.
   learning.turn = function (progress) { return Math.max(0, progress.races - (progress.start || 0)); };
   learning.makeMission = function (progress, rng) {
@@ -129,7 +128,7 @@
     if (kind === 'word') {
       const w = m.word = learning.WORDS[words % learning.WORDS.length], level = progress.letters.level;
       m.pic = w[1];
-      if (!level) m.ghost = w[0].split(''); // спершу слово видно блідим: треба знайти таку саму літеру
+      if (!level || words < GHOSTS) m.ghost = w[0].split(''); // спершу слово видно блідим: треба знайти таку саму літеру
       w[0].split('').forEach(function (ch, i) {
         m.slots.push('');
         m.tasks.push({ kind: 'letter', skill: 'letters', slot: i, prompt: '', say: '', options: options(ch, letterWrong(w[0], wrongs(level), rng), rng) });
@@ -143,14 +142,12 @@
       });
     } else {
       const seen = {};
-      let last = null;
       while (m.tasks.length < TASKS) {
-        const t = kind === 'missing' ? learning.makeMissing(progress.letters.level, rng, last, wrongs(progress.letters.level), words + 5)
+        const t = kind === 'missing' ? learning.makeMissing(progress.letters.level, rng, null, wrongs(progress.letters.level), SHORT[(Math.floor(turn / per) * TASKS + m.tasks.length) % SHORT.length]) // слова йдуть по колу й не повторюються
           : learning.makeSum(progress.math.level, rng, wrongs(progress.math.level));
         const key = t.word ? t.word[0] : t.prompt;
         if (seen[key]) continue;
         seen[key] = true;
-        last = t.word || last;
         m.tasks.push(t);
       }
     }

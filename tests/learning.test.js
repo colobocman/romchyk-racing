@@ -40,7 +40,7 @@ for (let level = 0; level <= 5; level++) {
       ok = ok && row.length >= 5 && row.every((v, i) => v >= 1 && v <= 50 && (!i || v - row[i - 1] === m.step)) && m.slots[0] && m.slots[1] && !m.slots[2];
       big = Math.max(big, Math.max(...row));
     }
-    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= (level < 5 ? 10 : 13) && t.prompt.match(/\d+/g).every((n) => n <= (level < 5 ? 10 : 13)) && (level >= 3 || t.prompt.split(/[+−]/).length === 2); if (t.word) ok = ok && missingOk(t); });
+    m.tasks.forEach((t) => { if (t.kind === 'math') ok = ok && sumOk(t) && learning.rightOf(t) > 0 && learning.rightOf(t) <= 10 && t.prompt.match(/\d+/g).every((n) => n <= 10) && (level >= 3 || t.prompt.split(/[+−]/).length === 2); if (t.word) ok = ok && missingOk(t); });
     ['train', 'police', 'roadwork'].forEach((c) => {
       const t = learning.makeStopTask(p, c);
       ok = ok && one(t) && uniq(t);
@@ -56,7 +56,11 @@ check('місії чергуються', [0, 1, 2, 3, 4, 5, 6].map((n) => learni
 const wordAt = (n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).word[0];
 check('перші слова: тато, мама, баба, ромчик', [0, 2, 4, 6].map(wordAt).join() === 'ТАТО,МАМА,БАБА,РОМЧИК');
 check('слова на 3–4 літери, довший лише РОМЧИК', learning.WORDS.every((w) => w[0] === 'РОМЧИК' || (w[0].length >= 3 && w[0].length <= 4)));
-check('спершу слово видно блідим, далі ні', learning.makeMission(learning.createProgress()).ghost.join('') === 'ТАТО' && learning.makeMission(Object.assign(learning.createProgress(), { letters: { level: 1, streak: 0 } })).ghost === null);
+check('спершу слово видно блідим, далі ні', learning.makeMission(learning.createProgress()).ghost.join('') === 'ТАТО' && learning.makeMission(Object.assign(learning.createProgress(), { races: 6, letters: { level: 1, streak: 0 } })).ghost.join('') === 'РОМЧИК' && learning.makeMission(Object.assign(learning.createProgress(), { races: 8, letters: { level: 1, streak: 0 } })).ghost === null);
+check('пропущені літери: чотири гонки поспіль слова не повторюються', (() => {
+  const list = [3, 9, 15, 21].map((n) => learning.makeMission(Object.assign(learning.createProgress(), { races: n })).tasks.map((t) => t.word[0])).flat();
+  return list.length === 16 && new Set(list).size === 16;
+})());
 const v1 = learning.deserialize('{"v":1,"letters":{"level":3,"streak":1},"numbers":{"level":5,"streak":0},"math":{"level":5,"streak":0},"stars":80,"cars":["moto"],"stickers":[],"races":9}');
 check('після попередніх правил: зірки й рівень на місці, навчання з простого', v1.races === 9 && v1.stars === 80 && v1.math.level === 0 && v1.letters.level === 0 && learning.makeMission(v1).word[0] === 'ТАТО');
 v1.races++;
